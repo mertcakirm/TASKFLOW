@@ -1,4 +1,4 @@
-const { z, listQuery, id, title, longText, search } = require('./common');
+const { z, listQuery, id, title, longText, search, deleted } = require('./common');
 const { PROJECT_STATUSES } = require('../constants/enums');
 
 const status = z.enum(PROJECT_STATUSES);
@@ -9,7 +9,10 @@ module.exports = {
     status: status.optional(),
     ownerId: id.optional(),
     search,
+    deleted,
   }),
   create,
   update: create.partial(),
+  member: z.object({ userId: id }),
+  transfer: z.object({ ownerId: id }),
 };

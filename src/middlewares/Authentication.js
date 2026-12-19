@@ -11,7 +11,7 @@ const authenticateToken = async (req, _res, next) => {
 
   let decoded;
   try {
-    decoded = verifyToken(token);
+    decoded = verifyToken(token, 'access');
   } catch {
     throw httpError(401, 'TOKEN_INVALID', 'Geçersiz veya süresi dolmuş token.');
   }

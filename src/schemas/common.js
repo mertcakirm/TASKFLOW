@@ -16,4 +16,7 @@ const title = z.string().trim().min(1).max(255);
 const longText = z.string().max(10000);
 const search = z.string().trim().min(1).max(255).optional();
 
-module.exports = { z, listQuery, id, title, longText, search };
+// Sadece silinmiş (geri alınabilir) kayıtlar
+const deleted = z.literal('true').optional();
+
+module.exports = { z, listQuery, id, title, longText, search, deleted };

@@ -13,8 +13,12 @@ const _context = {};
 _context.User = require('../models/User')(sequelize, DataTypes);
 _context.Project = require('../models/Project')(sequelize, DataTypes);
 _context.Task = require('../models/Task')(sequelize, DataTypes);
+_context.ProjectMember = require('../models/ProjectMember')(sequelize, DataTypes);
+_context.TaskComment = require('../models/TaskComment')(sequelize, DataTypes);
+_context.TaskHistory = require('../models/TaskHistory')(sequelize, DataTypes);
+_context.RefreshToken = require('../models/RefreshToken')(sequelize, DataTypes);
 
-const { User, Project, Task } = _context;
+const { User, Project, Task, ProjectMember, TaskComment, TaskHistory } = _context;
 
 // --- İLİŞKİLER ---
 
@@ -29,6 +33,11 @@ Task.belongsTo(Project, { foreignKey: 'projectId', as: 'Project' });
 // 3. Kullanıcı - Görev Atama İlişkisi
 User.hasMany(Task, { foreignKey: 'assigneeId', as: 'AssignedTasks' });
 Task.belongsTo(User, { foreignKey: 'assigneeId', as: 'Assignee' });
+
+// 4. Üye, yorum ve geçmiş kayıtlarının kullanıcısı
+for (const model of [ProjectMember, TaskComment, TaskHistory]) {
+  model.belongsTo(User, { foreignKey: 'userId', as: 'User' });
+}
 
 _context.sequelize = sequelize;
 _context.Sequelize = Sequelize;

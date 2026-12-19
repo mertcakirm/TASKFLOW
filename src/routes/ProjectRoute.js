@@ -23,4 +23,30 @@ routes.add('patch', '/:id', {
 });
 routes.add('delete', '/:id', { summary: 'Projeyi sil', roles, status: 204, handler: projectController.remove });
 
+routes.add('post', '/:id/restore', {
+  summary: 'Silinen projeyi geri al',
+  roles,
+  handler: projectController.restore,
+});
+routes.add('post', '/:id/transfer', {
+  summary: 'Projeyi başka bir yöneticiye devret',
+  roles,
+  body: schemas.transfer,
+  handler: projectController.transfer,
+});
+routes.add('get', '/:id/members', { summary: 'Proje üyeleri', handler: projectController.listMembers });
+routes.add('post', '/:id/members', {
+  summary: 'Projeye üye ekle',
+  roles,
+  body: schemas.member,
+  status: 201,
+  handler: projectController.addMember,
+});
+routes.add('delete', '/:id/members/:userId', {
+  summary: 'Üyeyi projeden çıkar',
+  roles,
+  status: 204,
+  handler: projectController.removeMember,
+});
+
 module.exports = routes;

@@ -1,4 +1,9 @@
-const { z } = require('./common');
+const { z, listQuery, search } = require('./common');
 const { ROLES } = require('../constants/enums');
 
-module.exports = { update: z.object({ role: z.enum(ROLES) }) };
+const role = z.enum(ROLES);
+
+module.exports = {
+  list: listQuery(['createdAt', 'name', 'email'], { role: role.optional(), search }),
+  update: z.object({ role }),
+};

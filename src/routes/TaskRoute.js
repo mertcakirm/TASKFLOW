@@ -22,4 +22,27 @@ routes.add('patch', '/:id', {
 });
 routes.add('delete', '/:id', { summary: 'Görevi sil', roles, status: 204, handler: taskController.remove });
 
+routes.add('post', '/:id/restore', { summary: 'Silinen görevi geri al', roles, handler: taskController.restore });
+routes.add('get', '/:id/history', {
+  summary: 'Görevin değişiklik geçmişi',
+  query: schemas.subList,
+  handler: taskController.listHistory,
+});
+routes.add('get', '/:id/comments', {
+  summary: 'Görevin yorumları',
+  query: schemas.subList,
+  handler: taskController.listComments,
+});
+routes.add('post', '/:id/comments', {
+  summary: 'Yorum ekle',
+  body: schemas.comment,
+  status: 201,
+  handler: taskController.addComment,
+});
+routes.add('delete', '/:id/comments/:commentId', {
+  summary: 'Kendi yorumunu sil',
+  status: 204,
+  handler: taskController.removeComment,
+});
+
 module.exports = routes;

@@ -6,6 +6,8 @@ const { createRouter } = require('./createRouter');
 const routes = createRouter('/api/v1/users', 'Users');
 const roles = [ROLES.MANAGER];
 
+routes.add('get', '/', { summary: 'Kullanıcıları listele', roles, query: schemas.list, handler: userController.list });
+routes.add('get', '/me', { summary: 'Giriş yapan kullanıcı', handler: userController.me });
 routes.add('patch', '/:id', {
   summary: 'Kullanıcının rolünü değiştir',
   roles,

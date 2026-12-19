@@ -17,6 +17,7 @@ const createLimiter = (options = {}) =>
 
 module.exports = {
   registerLimiter: createLimiter(),
+  mailLimiter: createLimiter({ limit: 5 }),
   // Sadece başarısız denemeler sayılır
   passwordLimiter: createLimiter({ skipSuccessfulRequests: true }),
 };

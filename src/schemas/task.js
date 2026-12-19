@@ -1,4 +1,4 @@
-const { z, listQuery, id, title, longText, search } = require('./common');
+const { z, listQuery, id, title, longText, search, deleted } = require('./common');
 const { TASK_STATUSES, TASK_PRIORITIES } = require('../constants/enums');
 
 const status = z.enum(TASK_STATUSES);
@@ -10,16 +10,20 @@ const create = z.object({
   status: status.optional(),
   priority: priority.optional(),
   assigneeId: id.nullish(),
+  dueDate: z.iso.date().nullish(),
 });
 
 module.exports = {
-  list: listQuery(['createdAt', 'updatedAt', 'title', 'status', 'priority'], {
+  list: listQuery(['createdAt', 'updatedAt', 'title', 'status', 'priority', 'dueDate'], {
     status: status.optional(),
     priority: priority.optional(),
     projectId: id.optional(),
     assigneeId: id.optional(),
     search,
+    deleted,
   }),
   create,
   update: create.partial(),
+  subList: listQuery(['createdAt']),
+  comment: z.object({ body: longText.trim().min(1) }),
 };

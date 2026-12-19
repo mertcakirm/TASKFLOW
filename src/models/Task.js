@@ -36,9 +36,14 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.STRING(10),
         allowNull: true,
       },
+      dueDate: {
+        type: DataTypes.DATEONLY,
+        allowNull: true,
+      },
     },
     {
       timestamps: true,
+      paranoid: true, // silinen kayıt deletedAt ile işaretlenir, geri alınabilir
     },
   );
 

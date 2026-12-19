@@ -16,6 +16,8 @@ const integer = (name, fallback) => {
   return value;
 };
 
+const smtpUrl = process.env.SMTP_URL?.trim();
+
 const env = {
   port: integer('PORT', 3000),
   corsOrigins: (process.env.CORS_ORIGINS || DEFAULT_CORS_ORIGINS)
@@ -33,7 +35,13 @@ const env = {
   },
   jwt: {
     secret: required('JWT_SECRET'),
-    expiresIn: process.env.JWT_EXPIRES_IN || '1d',
+    expiresIn: process.env.JWT_EXPIRES_IN || '15m',
+  },
+  refreshTokenDays: integer('REFRESH_TOKEN_DAYS', 30),
+  mail: {
+    smtpUrl,
+    from: smtpUrl && required('MAIL_FROM'),
+    appUrl: smtpUrl ? required('APP_URL')?.replace(/\/$/, '') : process.env.APP_URL,
   },
 };
 

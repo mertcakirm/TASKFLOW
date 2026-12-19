@@ -29,6 +29,7 @@ module.exports = (sequelize, DataTypes) => {
     },
     {
       timestamps: true,
+      paranoid: true, // silinen kayıt deletedAt ile işaretlenir, geri alınabilir
     },
   );
 

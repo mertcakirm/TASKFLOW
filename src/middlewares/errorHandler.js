@@ -14,7 +14,7 @@ const toClientError = (err) => {
   if (INVALID_DATA_CODES.includes(err.original?.code)) {
     return httpError(400, 'VALIDATION_ERROR', 'Geçersiz veya çok uzun alan değeri.');
   }
-  if (err.statusCode >= 400 && err.statusCode < 500) {
+  if ((err.statusCode >= 400 && err.statusCode < 500) || err.statusCode === 503) {
     return httpError(err.statusCode, err.code ?? 'BAD_REQUEST', err.message, err.details);
   }
   return httpError(500, 'INTERNAL_ERROR', 'Sunucu hatası.');
