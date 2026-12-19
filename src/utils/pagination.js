@@ -1,7 +1,11 @@
 const toFindOptions = ({ page, limit, sortBy, sortOrder }) => ({
   limit,
   offset: (page - 1) * limit,
-  order: [[sortBy, sortOrder]],
+  // id: aynı saniyede oluşan kayıtlar sayfalar arasında yer değiştirmesin
+  order: [
+    [sortBy, sortOrder],
+    ['id', sortOrder],
+  ],
 });
 
 const toPage = ({ count, rows }, { page, limit }) => ({

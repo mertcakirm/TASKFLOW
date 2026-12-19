@@ -1,9 +1,9 @@
 const nodemailer = require('nodemailer');
 const { mail } = require('../config/env');
 
-const transport = mail.smtpUrl && nodemailer.createTransport(mail.smtpUrl);
+const transport = mail.smtpUrl && nodemailer.createTransport({ url: mail.smtpUrl, connectionTimeout: 10000 });
 
-// SMTP_URL yoksa e-posta doğrulama ve şifre sıfırlama kapalıdır
+// SMTP_URL yoksa davet e-postası ve şifre sıfırlama kapalıdır
 module.exports = {
   enabled: Boolean(transport),
   send: (message) => transport.sendMail({ from: mail.from, ...message }),

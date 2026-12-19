@@ -6,7 +6,7 @@ const { createRouter } = require('./createRouter');
 const routes = createRouter('/api/v1/auth', 'Auth');
 
 routes.add('post', '/register', {
-  summary: 'Kayıt ol',
+  summary: "Davet token'ıyla kayıt ol",
   auth: false,
   limiter: registerLimiter,
   body: schemas.register,
@@ -39,21 +39,6 @@ routes.add('post', '/logout', {
   body: schemas.refreshToken,
   status: 204,
   handler: authController.logout,
-});
-routes.add('post', '/resend-verification', {
-  summary: 'Doğrulama e-postasını tekrar gönder',
-  auth: false,
-  limiter: mailLimiter,
-  body: schemas.email,
-  status: 202,
-  handler: authController.resendVerification,
-});
-routes.add('post', '/verify-email', {
-  summary: 'E-posta adresini doğrula',
-  auth: false,
-  body: schemas.verifyEmail,
-  status: 204,
-  handler: authController.verifyEmail,
 });
 routes.add('post', '/forgot-password', {
   summary: 'Şifre sıfırlama e-postası iste',

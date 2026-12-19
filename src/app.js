@@ -9,9 +9,11 @@ const { notFound, errorHandler } = require('./middlewares/errorHandler');
 const { sequelize } = require('./context/context');
 const routes = [
   require('./routes/AuthRoute'),
+  require('./routes/InvitationRoute'),
   require('./routes/UserRoute'),
   require('./routes/ProjectRoute'),
   require('./routes/TaskRoute'),
+  require('./routes/AuditLogRoute'),
 ];
 const buildOpenApi = require('./docs/openapi');
 

@@ -17,6 +17,8 @@ _context.ProjectMember = require('../models/ProjectMember')(sequelize, DataTypes
 _context.TaskComment = require('../models/TaskComment')(sequelize, DataTypes);
 _context.TaskHistory = require('../models/TaskHistory')(sequelize, DataTypes);
 _context.RefreshToken = require('../models/RefreshToken')(sequelize, DataTypes);
+_context.Invitation = require('../models/Invitation')(sequelize, DataTypes);
+_context.AuditLog = require('../models/AuditLog')(sequelize, DataTypes);
 
 const { User, Project, Task, ProjectMember, TaskComment, TaskHistory } = _context;
 

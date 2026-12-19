@@ -9,11 +9,10 @@ const newPassword = z
   .refine((value) => Buffer.byteLength(value) <= 72, 'Şifre en fazla 72 bayt olabilir');
 
 module.exports = {
-  register: z.object({ email, password: newPassword, name: title }),
+  register: z.object({ token: z.string().min(1).max(255), password: newPassword, name: title }),
   login: z.object({ email, password }),
   refreshToken: z.object({ refreshToken: z.string().min(1).max(255) }),
   email: z.object({ email }),
-  verifyEmail: z.object({ token: z.string().min(1).max(2000) }),
   resetPassword: z.object({ token: z.string().min(1).max(2000), newPassword }),
   changePassword: z.object({ oldPassword: password, newPassword }),
 };

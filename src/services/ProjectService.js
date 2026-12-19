@@ -3,6 +3,7 @@ const { ProjectMember, Task, User } = require('../context/context');
 const { ROLES } = require('../constants/enums');
 const { toFindOptions, toPage } = require('../utils/pagination');
 const httpError = require('../utils/httpError');
+const { audited } = require('./AuditService');
 
 class ProjectService {
   constructor(projectRepository) {
@@ -76,12 +77,18 @@ class ProjectService {
 
   async deleteProject(id, userId) {
     const project = await this.getOwnedProject(id, userId);
-    await project.destroy();
+    await audited({ actorId: userId, action: 'project.deleted', targetId: id }, (transaction) =>
+      project.destroy({ transaction }),
+    );
   }
 
   async restoreProject(id, userId) {
     const project = await this.getOwnedProject(id, userId, { paranoid: false });
-    await project.restore();
+    if (project.deletedAt) {
+      await audited({ actorId: userId, action: 'project.restored', targetId: id }, (transaction) =>
+        project.restore({ transaction }),
+      );
+    }
     return project;
   }
 
@@ -100,7 +107,10 @@ class ProjectService {
       throw httpError(400, 'OWNER_MUST_BE_MANAGER', 'Proje sadece bir yöneticiye devredilebilir.');
     }
 
-    return await project.update({ ownerId: newOwner.id });
+    const details = { from: owner.id, to: newOwner.id };
+    return await audited({ actorId: userId, action: 'project.transferred', targetId: id, details }, (transaction) =>
+      project.update({ ownerId: newOwner.id }, { transaction }),
+    );
   }
 
   async listMembers(id, userId) {
@@ -114,13 +124,19 @@ class ProjectService {
 
   async addMember(id, memberId, userId) {
     await this.getOwnedProject(id, userId);
-    return await ProjectMember.create({ projectId: id, userId: memberId });
+    const details = { userId: memberId };
+    return await audited({ actorId: userId, action: 'project.member_added', targetId: id, details }, (transaction) =>
+      ProjectMember.create({ projectId: id, userId: memberId }, { transaction }),
+    );
   }
 
   async removeMember(id, memberId, userId) {
     await this.getOwnedProject(id, userId);
-    const removed = await ProjectMember.destroy({ where: { projectId: id, userId: memberId } });
-    if (!removed) throw httpError(404, 'MEMBER_NOT_FOUND', 'Üye bulunamadı.');
+    const details = { userId: memberId };
+    await audited({ actorId: userId, action: 'project.member_removed', targetId: id, details }, async (transaction) => {
+      const removed = await ProjectMember.destroy({ where: { projectId: id, userId: memberId }, transaction });
+      if (!removed) throw httpError(404, 'MEMBER_NOT_FOUND', 'Üye bulunamadı.');
+    });
   }
 }
 

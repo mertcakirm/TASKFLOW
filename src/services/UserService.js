@@ -1,9 +1,10 @@
 const { Op } = require('sequelize');
-const { Project } = require('../context/context');
+const { Invitation, Project } = require('../context/context');
 const { toFindOptions, toPage } = require('../utils/pagination');
 const httpError = require('../utils/httpError');
+const { audited } = require('./AuditService');
 
-const PUBLIC_FIELDS = ['id', 'name', 'email', 'role', 'emailVerifiedAt', 'createdAt'];
+const PUBLIC_FIELDS = ['id', 'name', 'email', 'role', 'createdAt'];
 
 class UserService {
   constructor(userRepository) {
@@ -38,7 +39,21 @@ class UserService {
 
   async changeRole(managerId, userId, role) {
     const user = await this.findOther(managerId, userId, 'Kendi rolünüzü değiştiremezsiniz.');
-    return await user.update({ role });
+    if (user.role === role) return user;
+
+    const details = { from: user.role, to: role };
+    return await audited(
+      { actorId: managerId, action: 'user.role_changed', targetId: userId, details },
+      async (transaction) => {
+        await this.revokeInvitations(userId, transaction);
+        return await user.update({ role }, { transaction });
+      },
+    );
+  }
+
+  // Yetkisi alınan yönetici, önceden gönderdiği davetlerle geri dönemesin
+  async revokeInvitations(userId, transaction) {
+    await Invitation.destroy({ where: { invitedBy: userId, acceptedAt: null }, transaction });
   }
 
   async deleteUser(managerId, userId) {
@@ -59,7 +74,11 @@ class UserService {
       );
     }
 
-    await user.destroy();
+    const details = { email: user.email, role: user.role };
+    await audited({ actorId: managerId, action: 'user.deleted', targetId: userId, details }, async (transaction) => {
+      await this.revokeInvitations(userId, transaction);
+      await user.destroy({ transaction });
+    });
   }
 }
 

@@ -3,22 +3,22 @@ const { Op } = require('sequelize');
 const { sequelize, RefreshToken, User } = require('../context/context');
 const { jwt, refreshTokenDays } = require('../config/env');
 const { signToken, passwordStamp } = require('../utils/jwt');
+const { createSecret, hashSecret } = require('../utils/secretToken');
 const httpError = require('../utils/httpError');
 
 const DAY = 24 * 60 * 60 * 1000;
-const hash = (token) => crypto.createHash('sha256').update(token).digest('hex');
 
 // Yenileme token'ları tek kullanımlıktır. Aynı girişten türeyenler bir "family" oluşturur.
 class SessionService {
   async create(user, { familyId = crypto.randomUUID(), transaction } = {}) {
-    const refreshToken = crypto.randomBytes(32).toString('base64url');
+    const refreshToken = createSecret();
 
     await RefreshToken.destroy({ where: { userId: user.id, expiresAt: { [Op.lt]: new Date() } }, transaction });
     await RefreshToken.create(
       {
         userId: user.id,
         familyId,
-        tokenHash: hash(refreshToken),
+        tokenHash: hashSecret(refreshToken),
         expiresAt: new Date(Date.now() + refreshTokenDays * DAY),
       },
       { transaction },
@@ -34,7 +34,7 @@ class SessionService {
   async refresh(refreshToken) {
     const session = await sequelize.transaction(async (transaction) => {
       const row = await RefreshToken.findOne({
-        where: { tokenHash: hash(refreshToken) },
+        where: { tokenHash: hashSecret(refreshToken) },
         lock: transaction.LOCK.UPDATE,
         transaction,
       });
@@ -56,7 +56,7 @@ class SessionService {
   }
 
   async revoke(refreshToken) {
-    const row = await RefreshToken.findOne({ where: { tokenHash: hash(refreshToken) } });
+    const row = await RefreshToken.findOne({ where: { tokenHash: hashSecret(refreshToken) } });
     if (row) await RefreshToken.destroy({ where: { familyId: row.familyId } });
   }
 
