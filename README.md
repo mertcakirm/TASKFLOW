@@ -67,7 +67,7 @@ docker compose exec api node scripts/make-manager.js kullanici@ornek.com
 
 ## 📖 API
 
-Tüm uçlar `/api/v1` altındadır. Sunucu çalışırken doküman: `http://localhost:3000/docs` (ham hali: `/openapi.json`).
+Tüm uçlar `/api/v1` altındadır. Sunucu çalışırken doküman: `http://localhost:3000/docs` (ham hali: `/openapi.json`). Arayüz geliştirirken: [akışlar ve istek/yanıt örnekleri](docs/FRONTEND.md).
 
 ```jsonc
 // Başarılı; pagination yalnızca listelerde
