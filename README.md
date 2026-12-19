@@ -7,7 +7,9 @@
 - **Projeler:** Oluşturma, üye ekleme, başka yöneticiye devretme, silme ve geri alma.
 - **Görevler:** Atama, öncelik, bitiş tarihi, yorumlar, değişiklik geçmişi, silme ve geri alma.
 - **Oturum:** 15 dakikalık erişim token'ı, tek kullanımlık yenileme token'ı, çıkış.
-- **E-posta:** SMTP tanımlanırsa adres doğrulama ve şifre sıfırlama.
+- **Davetle kayıt:** Yalnızca yöneticinin davet ettiği kişiler kaydolabilir.
+- **Yönetim kaydı:** Rol, kullanıcı, davet, üyelik ve proje işlemlerini kimin yaptığı saklanır.
+- **E-posta:** SMTP tanımlanırsa davet ve şifre sıfırlama e-postaları.
 - **Güvenlik:** Girdi doğrulama (`zod`), deneme sınırı, güvenlik başlıkları (`helmet`), `bcrypt`.
 - **İşletim:** Migration (`umzug`), yapısal log (`pino`), `/health`, Docker, yedekleme.
 
@@ -43,7 +45,7 @@ npm run migrate
 npm start
 ```
 
-Yeni kayıtlar çalışan rolüyle açılır. İlk yöneticiyi belirlemek için önce `/api/v1/auth/register` ile kaydolun, sonra:
+İlk yönetici için davet oluşturun. Komut bir token yazar; `POST /api/v1/auth/register` ile `token`, `name` ve `password` göndererek kaydolun. Sonraki kullanıcıları `POST /api/v1/invitations` ile davet edin:
 
 ```bash
 npm run make-manager -- kullanici@ornek.com
@@ -81,12 +83,48 @@ Tüm uçlar `/api/v1` altındadır. Sunucu çalışırken doküman: `http://loca
 | `npm run migrate` / `npm run migrate:undo` | Bekleyen migration'ları uygular / sonuncuyu geri alır |
 | `npm test` | `taskflow_test` veritabanını silip yeniden kurar ve testleri çalıştırır |
 | `npm run lint` / `npm run format` | Kodu denetler / biçimlendirir |
-| `npm run make-manager -- <email>` | Kayıtlı kullanıcıyı yönetici yapar |
+| `npm run make-manager -- <email>` | Kullanıcıyı yönetici yapar; kayıtlı değilse yönetici daveti oluşturur |
 | `npm run backup` | `backups/` klasörüne yedek alır (`mysqldump` gerekir) |
 | `npm run backup:check -- <yedek.sql>` | Yedeği geçici bir veritabanına yükleyip dener |
 
-## ⚙️ Canlı ortam
+## ⚙️ Sunucuya yayınlama
 
-- Proxy arkasında (ör. Nginx) `TRUST_PROXY` değerini proxy sayısına ayarlayın; yoksa tüm kullanıcılar deneme sınırını paylaşır.
-- `CORS_ORIGINS` değerine istemcinizin adresini yazın.
-- `npm run backup` komutunu zamanlayın ve yedekleri başka bir makinede saklayın.
+Docker kurulu herhangi bir Linux sunucuda çalışır. `compose.prod.yaml`, API'nin önüne otomatik HTTPS için Caddy'yi ve günlük yedeği ekler.
+
+1. Alan adınızın DNS kaydını sunucuya yönlendirin, 80 ve 443 portlarını açın.
+2. Sunucuda depoyu klonlayın ve `.env` dosyasını doldurun. `JWT_SECRET` ve `DB_PASSWORD` yanında şunlar gerekir:
+
+```env
+DOMAIN=api.ornek.com
+CORS_ORIGINS=https://app.ornek.com
+COMPOSE_FILE=compose.yaml:compose.prod.yaml
+```
+
+3. İlk kurulum ve elle güncelleme. Betik önce yedek alır, sonra günceller ve API sağlıklı olana kadar bekler:
+
+```bash
+sh deploy/deploy.sh
+```
+
+### Otomatik yayın
+
+`main`'e gelen her değişiklik, CI geçince sunucuya kurulur. GitHub'da **Settings → Secrets and variables → Actions** altında tanımlayın; `DEPLOY_HOST` yoksa bu adım atlanır.
+
+| Tür | Ad | Değer |
+| --- | --- | --- |
+| Variable | `DEPLOY_HOST`, `DEPLOY_USER` | Sunucu adresi ve SSH kullanıcısı |
+| Variable | `DEPLOY_PATH` | Deponun sunucudaki yolu |
+| Secret | `DEPLOY_SSH_KEY` | Yalnızca bu iş için üretilmiş özel anahtar |
+| Secret | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan <sunucu>` çıktısı |
+
+### Yedekler
+
+Her gün `backups/` klasörüne yazılır, 14 günden eskiler silinir. Sunucu bozulursa yedekler de gider: klasörü düzenli olarak **başka bir yere kopyalayın**. Geri yüklemek için:
+
+```bash
+gunzip -c backups/<dosya>.sql.gz | docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -utaskflow taskflow'
+```
+
+### `main` koruması
+
+GitHub'da **Settings → Rules → Rulesets → New ruleset → Import a ruleset** ile `.github/rulesets/main.json` dosyasını yükleyin. Değişiklikler yalnızca CI'dan geçen PR'larla `main`'e girer.

@@ -1,0 +1,41 @@
+# compose.yaml ile birlikte kullanılır: otomatik HTTPS (Caddy) ve günlük yedek
+services:
+  api:
+    # API'ye dışarıdan sadece Caddy üzerinden ulaşılır
+    ports: !reset []
+    environment:
+      TRUST_PROXY: 1
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN .env dosyasında tanımlı olmalı}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - api
+
+  backup:
+    image: mysql:8.4
+    restart: unless-stopped
+    init: true
+    entrypoint: ['sh', '/backup.sh']
+    environment:
+      DB_HOST: db
+      DB_NAME: taskflow
+      DB_USER: taskflow
+      MYSQL_PWD: ${DB_PASSWORD}
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  caddy-data:

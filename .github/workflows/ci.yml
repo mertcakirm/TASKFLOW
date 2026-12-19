@@ -45,5 +45,31 @@ jobs:
       - run: printf 'JWT_SECRET=ci-secret\nDB_PASSWORD=ci-password\n' > .env
       - run: docker compose up -d --build
       - run: curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors http://localhost:3000/health
+      # Canlı kurulumun aynısı: Caddy (yerel sertifikayla), yedek ve yayın betiği
+      - run: printf 'DOMAIN=localhost\nCOMPOSE_FILE=compose.yaml:compose.prod.yaml\n' >> .env
+      - run: sh deploy/deploy.sh
+      - run: curl --fail --silent --show-error --insecure --retry 20 --retry-delay 1 --retry-all-errors https://localhost/health
+      - run: '! curl --silent --max-time 5 http://localhost:3000/health'
+      - run: sudo sh -c 'gunzip -c backups/*.sql.gz' | grep -c 'CREATE TABLE `Users`'
       - if: failure()
         run: docker compose logs
+
+  deploy:
+    needs: [test, docker]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy
+    steps:
+      - env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          (umask 077 && printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy)
+          ssh -i ~/.ssh/deploy "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd '$DEPLOY_PATH' && git fetch --quiet origin main && git checkout --quiet --detach $GITHUB_SHA && sh deploy/deploy.sh"
