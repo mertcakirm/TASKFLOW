@@ -106,6 +106,7 @@ await fetch(`/api/v1/tasks/${id}/attachments?name=${encodeURIComponent(file.name
 | `npm run lint` / `npm run format` | Kodu denetler / biçimlendirir |
 | `npm run make-manager -- <email>` | Kullanıcıyı yönetici yapar; kayıtlı değilse yönetici daveti oluşturur |
 | `npm run reset-2fa -- <email>` | Telefonunu ve kodlarını kaybeden kullanıcının iki adımlı girişini kapatır |
+| `npm run seed -- [yönetici emaili]` | Geliştirme için örnek kullanıcı, proje ve görev ekler; projeler verilen yöneticinin olur |
 | `npm run backup` | `backups/` klasörüne yedek alır (`mysqldump` gerekir) |
 | `npm run backup:check -- <yedek.sql>` | Yedeği geçici bir veritabanına yükleyip dener |
 

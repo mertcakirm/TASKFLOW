@@ -800,3 +800,16 @@ test('yanıt dönen her ucun şeması gerçek bir yanıtla denendi', () => {
     [],
   );
 });
+
+test('örnek veriler bir kez eklenir, canlı ortama eklenmez', async () => {
+  const seed = (env = {}) =>
+    spawnSync(process.execPath, ['scripts/seed.js', 'manager@example.com'], {
+      env: { ...process.env, ...env },
+      encoding: 'utf8',
+    });
+  assert.match(seed({ DOMAIN: 'api.ornek.com' }).stderr, /canlı ortama/);
+  const first = seed();
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(await Project.count({ where: { name: 'Mobil Uygulama', ownerId: ids.manager } }), 1);
+  assert.match(seed().stderr, /zaten var/);
+});
