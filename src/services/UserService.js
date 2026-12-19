@@ -1,62 +1,32 @@
-const { ROLES } = require('../constants/enums');
 const { Project } = require('../context/context');
+const httpError = require('../utils/httpError');
 
 class UserService {
   constructor(userRepository) {
     this.userRepository = userRepository;
   }
 
-  async changeRole(managerId, userId, newRole) {
+  async findOther(managerId, userId, selfMessage) {
     const user = await this.userRepository.findById(userId);
-    if (!user) {
-      const error = new Error('Kullanıcı bulunamadı.');
-      error.statusCode = 404;
-      throw error;
-    }
+    if (!user) throw httpError(404, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı.');
+    if (user.id === managerId) throw httpError(403, 'FORBIDDEN', selfMessage);
+    return user;
+  }
 
-    if (user.role === newRole) {
-      const error = new Error('Kullanıcının rolü zaten bu değerle aynı.');
-      error.statusCode = 400;
-      throw error;
-    }
-
-    if (String(managerId) === String(userId)) {
-      const error = new Error('Kendi rolünüzü değiştiremezsiniz.');
-      error.statusCode = 403;
-      throw error;
-    }
-
-    if (newRole !== ROLES.MANAGER && newRole !== ROLES.USER) {
-      const error = new Error('Bu rol sistemde mevcut değil.');
-      error.statusCode = 400;
-      throw error;
-    }
-
-    return await this.userRepository.changeRole(userId, newRole);
+  async changeRole(managerId, userId, role) {
+    const user = await this.findOther(managerId, userId, 'Kendi rolünüzü değiştiremezsiniz.');
+    await user.update({ role });
+    return { id: user.id, name: user.name, email: user.email, role: user.role };
   }
 
   async deleteUser(managerId, userId) {
-    const user = await this.userRepository.findById(userId);
-    if (!user) {
-      const error = new Error('Kullanıcı bulunamadı.');
-      error.statusCode = 404;
-      throw error;
+    const user = await this.findOther(managerId, userId, 'Kendi hesabınızı silemezsiniz.');
+
+    if ((await Project.count({ where: { ownerId: user.id } })) > 0) {
+      throw httpError(409, 'USER_OWNS_PROJECTS', 'Projesi olan kullanıcı silinemez. Önce projelerini silin.');
     }
 
-    if (managerId === userId) {
-      const error = new Error('Kendi hesabınızı silemezsiniz.');
-      error.statusCode = 403;
-      throw error;
-    }
-
-    const projectCount = await Project.count({ where: { ownerId: userId } });
-    if (projectCount > 0) {
-      const error = new Error('Projesi olan kullanıcı silinemez. Önce projelerini silin.');
-      error.statusCode = 409;
-      throw error;
-    }
-
-    return await this.userRepository.delete(userId);
+    await user.destroy();
   }
 }
 

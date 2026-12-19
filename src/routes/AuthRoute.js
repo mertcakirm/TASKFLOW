@@ -1,22 +1,30 @@
 const authController = require('../controllers/AuthController');
-const { authenticateToken } = require('../middlewares/Authentication');
-const { validateRequiredFields } = require('../middlewares/validator');
+const schemas = require('../schemas/auth');
 const { registerLimiter, passwordLimiter } = require('../middlewares/rateLimiter');
-const router = require('express').Router();
+const { createRouter } = require('./createRouter');
 
-router.post(
-  '/register',
-  registerLimiter,
-  validateRequiredFields(['email', 'password', 'name']),
-  authController.register,
-);
-router.post('/login', passwordLimiter, validateRequiredFields(['email', 'password']), authController.login);
-router.put(
-  '/change-password',
-  passwordLimiter,
-  validateRequiredFields(['oldPassword', 'newPassword']),
-  authenticateToken,
-  authController.changePassword,
-);
+const routes = createRouter('/api/v1/auth', 'Auth');
 
-module.exports = router;
+routes.add('post', '/register', {
+  summary: 'Kayıt ol',
+  auth: false,
+  limiter: registerLimiter,
+  body: schemas.register,
+  status: 201,
+  handler: authController.register,
+});
+routes.add('post', '/login', {
+  summary: 'Giriş yap',
+  auth: false,
+  limiter: passwordLimiter,
+  body: schemas.login,
+  handler: authController.login,
+});
+routes.add('put', '/password', {
+  summary: 'Şifre değiştir',
+  limiter: passwordLimiter,
+  body: schemas.changePassword,
+  handler: authController.changePassword,
+});
+
+module.exports = routes;

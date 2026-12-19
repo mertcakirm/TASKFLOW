@@ -1,16 +1,17 @@
 const { ROLES } = require('../constants/enums');
 const userController = require('../controllers/UserController');
-const { authenticateToken, requireRole } = require('../middlewares/Authentication');
-const { validateRequiredFields } = require('../middlewares/validator');
-const router = require('express').Router();
+const schemas = require('../schemas/user');
+const { createRouter } = require('./createRouter');
 
-router.put(
-  '/change-user-role',
-  authenticateToken,
-  requireRole(ROLES.MANAGER),
-  validateRequiredFields(['userId', 'newRole']),
-  userController.changeRole,
-);
-router.delete('/delete-user/:userId', authenticateToken, requireRole(ROLES.MANAGER), userController.deleteUser);
+const routes = createRouter('/api/v1/users', 'Users');
+const roles = [ROLES.MANAGER];
 
-module.exports = router;
+routes.add('patch', '/:id', {
+  summary: 'Kullanıcının rolünü değiştir',
+  roles,
+  body: schemas.update,
+  handler: userController.update,
+});
+routes.add('delete', '/:id', { summary: 'Kullanıcıyı sil', roles, status: 204, handler: userController.remove });
+
+module.exports = routes;

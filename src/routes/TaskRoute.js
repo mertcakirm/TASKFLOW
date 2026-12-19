@@ -1,20 +1,25 @@
 const { ROLES } = require('../constants/enums');
 const taskController = require('../controllers/TaskController');
-const { authenticateToken, requireRole } = require('../middlewares/Authentication');
-const { validateRequiredFields } = require('../middlewares/validator');
-const router = require('express').Router();
+const schemas = require('../schemas/task');
+const { createRouter } = require('./createRouter');
 
-router.get('/get-all', authenticateToken, taskController.getAllTasks);
-router.get('/get/:id', authenticateToken, taskController.getTaskById);
-router.post(
-  '/create',
-  validateRequiredFields(['title', 'projectId']),
-  authenticateToken,
-  requireRole(ROLES.MANAGER),
-  taskController.createTask,
-);
-router.put('/update/:id', authenticateToken, requireRole(ROLES.MANAGER, ROLES.USER), taskController.updateTask);
-router.delete('/delete/:id', authenticateToken, requireRole(ROLES.MANAGER), taskController.deleteTask);
-router.get('/project/:projectId', authenticateToken, taskController.getTasksByProject);
+const routes = createRouter('/api/v1/tasks', 'Tasks');
+const roles = [ROLES.MANAGER];
 
-module.exports = router;
+routes.add('get', '/', { summary: 'Görevleri listele', query: schemas.list, handler: taskController.list });
+routes.add('get', '/:id', { summary: 'Görev detayı', handler: taskController.get });
+routes.add('post', '/', {
+  summary: 'Görev oluştur',
+  roles,
+  body: schemas.create,
+  status: 201,
+  handler: taskController.create,
+});
+routes.add('patch', '/:id', {
+  summary: 'Görevi güncelle (atanan kişi sadece status)',
+  body: schemas.update,
+  handler: taskController.update,
+});
+routes.add('delete', '/:id', { summary: 'Görevi sil', roles, status: 204, handler: taskController.remove });
+
+module.exports = routes;

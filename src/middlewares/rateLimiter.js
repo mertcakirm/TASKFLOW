@@ -7,7 +7,11 @@ const createLimiter = (options = {}) =>
     limit: 10,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { success: false, message: 'Çok fazla deneme yapıldı. Lütfen daha sonra tekrar deneyin.' },
+    message: {
+      success: false,
+      code: 'RATE_LIMITED',
+      message: 'Çok fazla deneme yapıldı. Lütfen daha sonra tekrar deneyin.',
+    },
     ...options,
   });
 

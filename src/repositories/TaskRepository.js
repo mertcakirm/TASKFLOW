@@ -1,5 +1,5 @@
-const BaseRepository = require('./BaseRepository');
 const { Task } = require('../context/context');
+const BaseRepository = require('./BaseRepository');
 
 class TaskRepository extends BaseRepository {
   constructor() {

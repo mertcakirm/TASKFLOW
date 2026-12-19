@@ -5,6 +5,6 @@ module.exports = [
   js.configs.recommended,
   {
     languageOptions: { sourceType: 'commonjs', globals: globals.node },
-    rules: { 'no-unused-vars': ['error', { argsIgnorePattern: '^_' }] },
+    rules: { 'no-unused-vars': ['error', { argsIgnorePattern: '^_', ignoreRestSiblings: true }] },
   },
 ];

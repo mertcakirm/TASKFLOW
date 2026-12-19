@@ -1,10 +1,19 @@
 const express = require('express');
 const cors = require('cors');
-const app = express();
+const swaggerUi = require('swagger-ui-express');
 const { trustProxy } = require('./config/env');
 const corsOptions = require('./config/cors');
 const requestLogger = require('./middlewares/logger');
-const errorHandler = require('./middlewares/errorHandler');
+const { notFound, errorHandler } = require('./middlewares/errorHandler');
+const routes = [
+  require('./routes/AuthRoute'),
+  require('./routes/UserRoute'),
+  require('./routes/ProjectRoute'),
+  require('./routes/TaskRoute'),
+];
+const buildOpenApi = require('./docs/openapi');
+
+const app = express();
 
 if (trustProxy > 0) app.set('trust proxy', trustProxy);
 
@@ -12,11 +21,13 @@ app.use(cors(corsOptions));
 app.use(requestLogger);
 app.use(express.json());
 
-app.use('/api/auth', require('./routes/AuthRoute'));
-app.use('/api/users', require('./routes/UserRoute'));
-app.use('/api/projects', require('./routes/ProjectRoute'));
-app.use('/api/tasks', require('./routes/TaskRoute'));
+for (const { prefix, router } of routes) app.use(prefix, router);
 
+const openApi = buildOpenApi();
+app.get('/openapi.json', (_req, res) => res.json(openApi));
+app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApi));
+
+app.use(notFound);
 app.use(errorHandler);
 
 module.exports = app;
