@@ -1,8 +1,10 @@
 const { z } = require('zod');
 const { operations } = require('../routes/createRouter');
 
-const toJsonSchema = (schema) => {
-  const { $schema, ...jsonSchema } = z.toJSONSchema(schema, { io: 'input' });
+const FILE = { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } };
+
+const toJsonSchema = (schema, io = 'input') => {
+  const { $schema, ...jsonSchema } = z.toJSONSchema(schema, { io });
   return jsonSchema;
 };
 
@@ -15,8 +17,16 @@ const parameters = ({ path, query }) => {
   }));
   if (!query) return pathParameters;
 
-  const { properties } = toJsonSchema(query);
-  return [...pathParameters, ...Object.entries(properties).map(([name, schema]) => ({ name, in: 'query', schema }))];
+  const { properties, required = [] } = toJsonSchema(query);
+  return [
+    ...pathParameters,
+    ...Object.entries(properties).map(([name, schema]) => ({
+      name,
+      in: 'query',
+      required: required.includes(name),
+      schema,
+    })),
+  ];
 };
 
 const toOperation = (operation) => ({
@@ -27,8 +37,15 @@ const toOperation = (operation) => ({
   ...(operation.body && {
     requestBody: { required: true, content: { 'application/json': { schema: toJsonSchema(operation.body) } } },
   }),
+  ...(operation.upload && { requestBody: { required: true, content: FILE } }),
   responses: {
-    [operation.status]: { description: 'Başarılı' },
+    [operation.status]: {
+      description: 'Başarılı',
+      ...(operation.download && { content: FILE }),
+      ...(operation.response && {
+        content: { 'application/json': { schema: toJsonSchema(operation.response, 'output') } },
+      }),
+    },
     default: {
       description: 'Hata',
       content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },

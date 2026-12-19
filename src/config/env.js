@@ -22,6 +22,13 @@ const matching = (name, fallback, pattern, hint) => {
   return value;
 };
 
+const timeZone = process.env.TIME_ZONE?.trim() || 'Europe/Istanbul';
+try {
+  new Intl.DateTimeFormat('en-CA', { timeZone });
+} catch {
+  errors.push('TIME_ZONE geçerli bir saat dilimi olmalı (ör. Europe/Istanbul)');
+}
+
 const smtpUrl = process.env.SMTP_URL?.trim();
 
 const env = {
@@ -38,6 +45,8 @@ const env = {
     .filter(Boolean),
   // Uygulamanın önündeki proxy sayısı; 0 ise X-Forwarded-For başlığına güvenilmez
   trustProxy: integer('TRUST_PROXY', 0),
+  // Bir görevin geciktiği bu saat dilimindeki güne göre belirlenir
+  timeZone,
   db: {
     host: required('DB_HOST'),
     port: integer('DB_PORT', 3306),

@@ -7,6 +7,8 @@ const env = require('../src/config/env');
 const app = require('../src/app');
 const { sequelize, Invitation, Project, User, Task } = require('../src/context/context');
 const mailer = require('../src/utils/mailer');
+const { operations } = require('../src/routes/createRouter');
+const { today } = require('../src/utils/overdue');
 const migrator = require('../src/context/migrator');
 const InvitationService = require('../src/services/InvitationService');
 const SessionService = require('../src/services/SessionService');
@@ -23,6 +25,22 @@ let project;
 let otherProject;
 let task;
 
+// Her başarılı yanıt, dokümandaki şemayla birebir aynı olmalı
+const documented = new Set();
+const assertDocumented = (method, path, { status, body }) => {
+  const pathname = `/api/v1${path.split('?')[0]}`;
+  const operation = operations.find(
+    (candidate) =>
+      candidate.method === method.toLowerCase() &&
+      new RegExp(`^${candidate.path.replace(/\/$/, '').replace(/:\w+/g, '[^/]+')}$`).test(pathname),
+  );
+  assert.equal(status, operation.status, `${method} ${path}`);
+  documented.add(operation);
+  if (status === 204) return;
+  const { error } = operation.response.safeParse(body);
+  assert.equal(error, undefined, `${method} ${path}: ${error?.message}`);
+};
+
 const api = async (method, path, { token, body, ip } = {}) => {
   const response = await fetch(`http://127.0.0.1:${server.address().port}/api/v1${path}`, {
     method,
@@ -34,7 +52,9 @@ const api = async (method, path, { token, body, ip } = {}) => {
     body: body && JSON.stringify(body),
   });
   const text = await response.text();
-  return { status: response.status, body: text && JSON.parse(text) };
+  const result = { status: response.status, body: text && JSON.parse(text) };
+  if (response.ok) assertDocumented(method, path, result);
+  return result;
 };
 
 // Güncel sürümle günceller
@@ -190,6 +210,11 @@ test('proje üyesi görevleri görür ve yorum yapar ama güncelleyemez', async 
   const add = () => api('POST', members, { token: tokens.manager, body: { userId: ids.stranger } });
   assert.equal((await add()).status, 201);
   assert.equal((await add()).status, 409);
+  const listed = (await api('GET', members, { token: tokens.manager })).body.data;
+  assert.deepEqual(
+    listed.map((member) => member.User.name),
+    ['stranger'],
+  );
 
   assert.equal((await api('GET', '/tasks', asStranger)).body.pagination.totalItems, 1);
   assert.equal((await api('GET', '/projects', asStranger)).body.pagination.totalItems, 1);
@@ -595,6 +620,133 @@ test('hatalı ayarla başlamaz, log kapalıyken de hatalar izlemeye gider', () =
   }
 });
 
+const dayOffset = (days) => new Date(Date.parse(today()) + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+test('özet sadece görülebilen görevleri sayar', async (t) => {
+  const [owner, worker] = [await createUser('ozet'), await createUser('ozetci', 'user')];
+  const summary = async ({ token }) => (await api('GET', '/summary', { token })).body.data;
+  const progress = async ({ token }) => (await api('GET', '/summary/projects?sortBy=name', { token })).body.data;
+  assert.deepEqual(await summary(owner), {
+    total: 0,
+    overdue: 0,
+    byStatus: { pending: 0, 'in-progress': 0, completed: 0, cancelled: 0 },
+  });
+  assert.deepEqual(await progress(owner), []);
+
+  const { id: projectId } = await Project.create({ name: 'A', ownerId: owner.id });
+  const empty = await Project.create({ name: 'B', ownerId: owner.id });
+  await Task.bulkCreate([
+    { title: 'geciken', projectId, dueDate: dayOffset(-1), assigneeId: worker.id },
+    { title: 'bugün', projectId, dueDate: dayOffset(0), status: 'in-progress' },
+    { title: 'bitti', projectId, dueDate: dayOffset(-1), status: 'completed' },
+    { title: 'iptal', projectId, dueDate: dayOffset(-1), status: 'cancelled' },
+    { title: 'silinen', projectId, dueDate: dayOffset(-1), deletedAt: new Date() },
+  ]);
+
+  const all = await summary(owner);
+  assert.deepEqual([all.total, all.overdue, all.byStatus.completed, all.byStatus.cancelled], [4, 1, 1, 1]);
+  const own = { id: projectId, name: 'A', status: 'active' };
+  assert.deepEqual(await progress(owner), [
+    { id: empty.id, name: 'B', status: 'active', total: 0, completed: 0, overdue: 0, progress: 0 },
+    { ...own, total: 3, completed: 1, overdue: 1, progress: 33 },
+  ]);
+  assert.equal((await summary(worker)).total, 1);
+  assert.deepEqual(await progress(worker), [{ ...own, total: 1, completed: 0, overdue: 1, progress: 0 }]);
+
+  const late = (await api('GET', '/tasks?overdue=true', { token: owner.token })).body.data;
+  assert.deepEqual(
+    late.map((item) => item.title),
+    ['geciken'],
+  );
+
+  // İstanbul'da gün UTC'den 3 saat önce döner
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-01-01T21:30:00Z') });
+  assert.equal(today(), '2027-01-02');
+});
+
+test('etiketler kaydedilir, filtrelenir ve geçmişe yazılır', async () => {
+  const { id: ownerId, token } = await createUser('etiket');
+  const { id: projectId } = await Project.create({ name: 'p', ownerId });
+  const create = (body) => api('POST', '/tasks', { token, body: { title: 't', projectId, ...body } });
+  assert.deepEqual((await create({})).body.data.tags, []);
+  assert.equal((await create({ tags: [' '] })).status, 400);
+  assert.equal((await create({ tags: 'acil' })).status, 400);
+  const tagged = (await create({ tags: ['acil', ' acil ', 'ön"yüz'] })).body.data;
+  assert.deepEqual(tagged.tags, ['acil', 'ön"yüz']);
+
+  const find = async (tag) =>
+    (await api('GET', `/tasks?tag=${encodeURIComponent(tag)}`, { token })).body.pagination.totalItems;
+  assert.deepEqual([await find('acil'), await find('ön"yüz'), await find('aci')], [1, 1, 0]);
+
+  const patch = async (tags) => {
+    const { version } = await Task.findByPk(tagged.id);
+    return (await api('PATCH', `/tasks/${tagged.id}`, { token, body: { version, tags } })).body.data;
+  };
+  assert.equal((await patch(['acil', 'ön"yüz'])).version, 0, 'aynı etiketler değişiklik sayılmaz');
+  assert.deepEqual((await patch([])).tags, []);
+  const history = (await api('GET', `/tasks/${tagged.id}/history`, { token })).body.data;
+  assert.equal(history.length, 2);
+  assert.deepEqual(history.find((entry) => entry.action === 'updated').changes, {
+    tags: { from: ['acil', 'ön"yüz'], to: [] },
+  });
+});
+
+test('dosya ekleri', async () => {
+  const [owner, worker] = [await createUser('dosya'), await createUser('dosyaci', 'user')];
+  const outsider = await createUser('disarida', 'user');
+  const { id: projectId } = await Project.create({ name: 'p', ownerId: owner.id });
+  const { id } = await Task.create({ title: 't', projectId, assigneeId: worker.id });
+  const path = `/tasks/${id}/attachments`;
+  const url = `http://127.0.0.1:${server.address().port}/api/v1${path}`;
+  const upload = async ({ token }, name, content, type = 'application/octet-stream') => {
+    const response = await fetch(`${url}?name=${encodeURIComponent(name)}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': type },
+      body: content,
+    });
+    const result = { status: response.status, body: await response.json() };
+    if (response.ok) assertDocumented('POST', path, result);
+    return result;
+  };
+  const download = ({ token }, fileId) => fetch(`${url}/${fileId}`, { headers: { Authorization: `Bearer ${token}` } });
+
+  const html = Buffer.from('<script>alert(1)</script>\0\xff', 'latin1');
+  const file = (await upload(worker, 'sayfa ğ.html', html)).body.data;
+  assert.deepEqual([file.name, file.size, file.User.name], ['sayfa ğ.html', html.length, 'dosyaci']);
+  const response = await download(owner, file.id);
+  assert.equal(response.headers.get('content-type'), 'application/octet-stream');
+  assert.match(response.headers.get('content-disposition'), /^attachment; .*filename\*=UTF-8''sayfa%20%C4%9F\.html/);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), html);
+  documented.add(operations.find((operation) => operation.download));
+
+  assert.equal((await upload(outsider, 'x', html)).status, 403);
+  assert.equal((await download(outsider, file.id)).status, 403);
+  const otherTask = await Task.create({ title: 'başka', projectId });
+  const wrongTask = await api('DELETE', `/tasks/${otherTask.id}/attachments/${file.id}`, { token: owner.token });
+  assert.equal(wrongTask.body.code, 'ATTACHMENT_NOT_FOUND');
+
+  assert.equal((await upload(owner, '../x', html)).status, 400);
+  assert.equal((await upload(owner, 'x.json', '{}', 'application/json')).body.code, 'FILE_REQUIRED');
+  assert.equal((await upload(owner, 'x', '')).body.code, 'FILE_REQUIRED');
+  const limit = 10 * 1024 * 1024;
+  assert.equal((await upload(owner, 'büyük', Buffer.alloc(limit + 1))).body.code, 'PAYLOAD_TOO_LARGE');
+  const largest = (await upload(owner, 'sınırda', Buffer.alloc(limit))).body.data;
+  assert.equal(largest.size, limit);
+
+  assert.equal((await api('DELETE', `${path}/${largest.id}`, { token: worker.token })).status, 403);
+  assert.equal((await api('DELETE', `${path}/${file.id}`, { token: owner.token })).status, 204);
+  const raced = await Promise.all(Array.from({ length: 22 }, (_, i) => upload(worker, `f${i}`, 'x')));
+  assert.equal(raced.filter((result) => result.status === 201).length, 19);
+  assert.equal(raced.filter((result) => result.body.code === 'TOO_MANY_FILES').length, 3);
+  assert.equal((await api('GET', path, { token: worker.token })).body.data.length, 20);
+
+  const history = await api('GET', `/tasks/${id}/history?limit=100`, { token: owner.token });
+  assert.equal(history.body.data.filter((entry) => entry.action === 'attachment_added').length, 21);
+  assert.deepEqual(history.body.data.find((entry) => entry.action === 'attachment_removed').changes, {
+    attachment: { from: 'sayfa ğ.html', to: null },
+  });
+});
+
 test('hatalı istekler sabit kod ve alan ayrıntısı döner', async () => {
   const token = tokens.manager;
   const invalid = await api('POST', '/projects', { token, body: { name: ' ' } });
@@ -625,6 +777,9 @@ test('OpenAPI dokümanı uçları ve şemaları içerir', async () => {
   const create = spec.paths['/api/v1/tasks'].post;
   assert.deepEqual(create.requestBody.content['application/json'].schema.required, ['title', 'projectId']);
   assert.ok(spec.paths['/api/v1/tasks/{id}'].patch);
+  const list = spec.paths['/api/v1/tasks'].get.responses[200].content['application/json'].schema;
+  assert.deepEqual(list.required, ['success', 'data', 'pagination']);
+  assert.ok(list.properties.data.items.properties.tags);
   assert.equal((await fetch(`${origin}/docs/`)).status, 200);
 });
 
@@ -636,4 +791,12 @@ test('art arda hatalı giriş denemeleri sınırlanır', async () => {
   }
   assert.equal(statuses[0], 401);
   assert.equal(statuses.at(-1), 429);
+});
+
+test('yanıt dönen her ucun şeması gerçek bir yanıtla denendi', () => {
+  const missing = operations.filter((operation) => operation.status !== 204 && !documented.has(operation));
+  assert.deepEqual(
+    missing.map(({ method, path }) => `${method} ${path}`),
+    [],
+  );
 });

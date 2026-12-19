@@ -58,7 +58,7 @@ class UserService {
       await this.revokeInvitations(user.id, transaction);
       await user.update({ role }, { transaction });
       await record({ actorId: managerId, action: 'user.role_changed', targetId: user.id, details }, transaction);
-      return user;
+      return await this.getUser(user.id, { transaction });
     });
   }
 

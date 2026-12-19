@@ -13,6 +13,7 @@ const routes = [
   require('./routes/UserRoute'),
   require('./routes/ProjectRoute'),
   require('./routes/TaskRoute'),
+  require('./routes/SummaryRoute'),
   require('./routes/AuditLogRoute'),
 ];
 const buildOpenApi = require('./docs/openapi');

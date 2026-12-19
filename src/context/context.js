@@ -16,12 +16,13 @@ _context.Task = require('../models/Task')(sequelize, DataTypes);
 _context.ProjectMember = require('../models/ProjectMember')(sequelize, DataTypes);
 _context.TaskComment = require('../models/TaskComment')(sequelize, DataTypes);
 _context.TaskHistory = require('../models/TaskHistory')(sequelize, DataTypes);
+_context.TaskAttachment = require('../models/TaskAttachment')(sequelize, DataTypes);
 _context.RefreshToken = require('../models/RefreshToken')(sequelize, DataTypes);
 _context.Invitation = require('../models/Invitation')(sequelize, DataTypes);
 _context.AuditLog = require('../models/AuditLog')(sequelize, DataTypes);
 _context.RecoveryCode = require('../models/RecoveryCode')(sequelize, DataTypes);
 
-const { User, Project, Task, ProjectMember, TaskComment, TaskHistory } = _context;
+const { User, Project, Task, ProjectMember, TaskComment, TaskHistory, TaskAttachment } = _context;
 
 // --- İLİŞKİLER ---
 
@@ -37,8 +38,8 @@ Task.belongsTo(Project, { foreignKey: 'projectId', as: 'Project' });
 User.hasMany(Task, { foreignKey: 'assigneeId', as: 'AssignedTasks' });
 Task.belongsTo(User, { foreignKey: 'assigneeId', as: 'Assignee' });
 
-// 4. Üye, yorum ve geçmiş kayıtlarının kullanıcısı
-for (const model of [ProjectMember, TaskComment, TaskHistory]) {
+// 4. Üye, yorum, geçmiş ve dosya kayıtlarının kullanıcısı
+for (const model of [ProjectMember, TaskComment, TaskHistory, TaskAttachment]) {
   model.belongsTo(User, { foreignKey: 'userId', as: 'User' });
 }
 

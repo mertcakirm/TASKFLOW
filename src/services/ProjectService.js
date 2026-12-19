@@ -71,7 +71,7 @@ class ProjectService {
     return await sequelize.transaction(async (transaction) => {
       const project = await this.projectRepository.create({ ...data, ownerId: userId }, { transaction });
       await record({ actorId: userId, action: 'project.created', targetId: project.id }, transaction);
-      return project;
+      return await project.reload({ transaction });
     });
   }
 

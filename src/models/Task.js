@@ -28,6 +28,7 @@ module.exports = (sequelize, DataTypes) => {
         defaultValue: TASK_PRIORITIES.MEDIUM,
         allowNull: false,
       },
+      tags: { type: DataTypes.JSON, allowNull: false, defaultValue: [] },
       projectId: {
         type: DataTypes.STRING(10),
         allowNull: false,

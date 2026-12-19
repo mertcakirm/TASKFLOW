@@ -4,7 +4,7 @@ const corsOptions = {
   origin: corsOrigins,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
-  exposedHeaders: ['X-Request-Id'],
+  exposedHeaders: ['X-Request-Id', 'Content-Disposition'],
   credentials: true,
   optionsSuccessStatus: 200,
 };

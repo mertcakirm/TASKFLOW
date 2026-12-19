@@ -1,10 +1,12 @@
+const { isDeepStrictEqual } = require('util');
 const { Op } = require('sequelize');
-const { sequelize, Project, ProjectMember, TaskComment, TaskHistory, User } = require('../context/context');
+const { sequelize, Project, ProjectMember, Task, TaskComment, TaskHistory, User } = require('../context/context');
 const { toFindOptions, toPage } = require('../utils/pagination');
 const { ROLES } = require('../constants/enums');
 const assertRole = require('../utils/assertRole');
 const assertVersion = require('../utils/assertVersion');
 const contains = require('../utils/contains');
+const { overdue } = require('../utils/overdue');
 const httpError = require('../utils/httpError');
 
 const DETAILS = [
@@ -19,20 +21,39 @@ class TaskService {
     this.taskRepository = taskRepository;
   }
 
-  // Kullanıcıya atanan, kullanıcının sahibi veya üyesi olduğu projelerdeki görevler
-  async listTasks(query, userId) {
-    const { status, priority, projectId, assigneeId, search, deleted } = query;
+  // Kullanıcıya atanan, kullanıcının sahibi veya üyesi olduğu projelerdeki görevler (Project ile birlikte sorgulanmalı)
+  async visibleTo(userId) {
     const memberships = await ProjectMember.findAll({ attributes: ['projectId'], where: { userId } });
     const memberOf = memberships.map((row) => row.projectId);
+    return { [Op.or]: [{ assigneeId: userId }, { projectId: memberOf }, { '$Project.ownerId$': userId }] };
+  }
+
+  // Görülebilen görevlerin, verilen sütunlara göre gruplanmış sayısı: [{ ...sütunlar, count }]
+  async countBy(columns, where, userId) {
+    return await Task.count({
+      attributes: columns,
+      where: { [Op.and]: [await this.visibleTo(userId), where] },
+      include: [{ model: Project, as: 'Project', attributes: [], required: true }],
+      group: columns.map((column) => `Task.${column}`),
+    });
+  }
+
+  async listTasks(query, userId) {
+    const { status, priority, projectId, assigneeId, tag, search, deleted } = query;
     // Silinenleri sadece proje sahibi görür
     const conditions = deleted
       ? [{ '$Project.ownerId$': userId, deletedAt: { [Op.not]: null } }]
-      : [{ [Op.or]: [{ assigneeId: userId }, { projectId: memberOf }, { '$Project.ownerId$': userId }] }];
+      : [await this.visibleTo(userId)];
 
     if (status) conditions.push({ status });
     if (priority) conditions.push({ priority });
     if (projectId) conditions.push({ projectId });
     if (assigneeId) conditions.push({ assigneeId });
+    if (query.overdue) conditions.push(overdue());
+    if (tag) {
+      const matches = sequelize.fn('JSON_CONTAINS', sequelize.col('Task.tags'), JSON.stringify(tag));
+      conditions.push(sequelize.where(matches, 1));
+    }
     if (search) {
       conditions.push({ [Op.or]: [{ title: contains(search) }, { description: contains(search) }] });
     }
@@ -87,7 +108,7 @@ class TaskService {
     return await sequelize.transaction(async (transaction) => {
       const task = await this.taskRepository.create(data, { transaction });
       await this.record(task, userId, 'created', null, transaction);
-      return task;
+      return await this.taskRepository.findById(task.id, { include: DETAILS, transaction });
     });
   }
 
@@ -112,7 +133,7 @@ class TaskService {
 
     const changes = Object.fromEntries(
       Object.entries(data)
-        .filter(([field, value]) => value !== undefined && value !== task[field])
+        .filter(([field, value]) => value !== undefined && !isDeepStrictEqual(value, task[field]))
         .map(([field, to]) => [field, { from: task[field], to }]),
     );
     if (Object.keys(changes).length > 0) {

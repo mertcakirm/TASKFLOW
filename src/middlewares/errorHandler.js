@@ -27,6 +27,7 @@ const toClientError = (err) => {
   }
   // Express, çözülemeyen adresi (ör. /tasks/%E0) bu hatayla bildirir
   if (err instanceof URIError) return httpError(400, 'BAD_REQUEST', 'Geçersiz adres.');
+  if (err.type === 'entity.too.large') return httpError(413, 'PAYLOAD_TOO_LARGE', 'Gönderilen veri çok büyük.');
   if ((err.statusCode >= 400 && err.statusCode < 500) || err.statusCode === 503) {
     return httpError(err.statusCode, err.code ?? 'BAD_REQUEST', err.message, err.details);
   }

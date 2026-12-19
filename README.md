@@ -5,7 +5,8 @@
 ## ✨ Özellikler
 
 - **Projeler:** Oluşturma, üye ekleme, başka yöneticiye devretme, silme ve geri alma.
-- **Görevler:** Atama, öncelik, bitiş tarihi, yorumlar, değişiklik geçmişi, silme ve geri alma.
+- **Görevler:** Atama, öncelik, bitiş tarihi, etiketler, dosya ekleri, yorumlar, değişiklik geçmişi, silme ve geri alma.
+- **Özet:** Duruma göre görev sayıları, geciken görevler ve proje ilerlemesi.
 - **Oturum:** 15 dakikalık erişim token'ı, tek kullanımlık yenileme token'ı, çıkış.
 - **Davetle kayıt:** Yalnızca yöneticinin davet ettiği kişiler kaydolabilir.
 - **Yönetim kaydı:** Rol, kullanıcı, davet, üyelik ve proje işlemlerini kimin yaptığı saklanır.
@@ -21,7 +22,7 @@
 | --- | :---: | :---: | :---: |
 | Projeyi görüntüleme | ✅ | ✅ | ✅ |
 | Projedeki tüm görevleri görüntüleme | ✅ | ✅ | ❌ (yalnızca kendi görevleri) |
-| Yorum yapma, geçmişi görme | ✅ | ✅ | ✅ |
+| Yorum yapma, dosya ekleme ve indirme, geçmişi görme | ✅ | ✅ | ✅ |
 | Görev durumunu güncelleme | ✅ | ❌ | ✅ |
 | Görevin diğer alanlarını güncelleme | ✅ | ❌ | ❌ |
 | Görev/proje oluşturma, silme, üye yönetimi | ✅ | ❌ | ❌ |
@@ -80,6 +81,20 @@ Tüm uçlar `/api/v1` altındadır. Sunucu çalışırken doküman: `http://loca
 **Güncelleme:** Proje ve görev `PATCH` isteklerinde, `GET` ile gelen `version` değerini de gönderin. Kayıt bu arada değiştiyse `409 VERSION_CONFLICT` döner; kaydı yenileyip tekrar deneyin.
 
 **İki adımlı giriş:** `POST /auth/2fa/setup` ile gelen `otpauthUrl` değerini QR kod olarak gösterin, uygulamadaki kodu `POST /auth/2fa/enable` ile gönderin. Kurtarma kodları yalnızca bu yanıtta görünür. Sonraki girişlerde yanıt `twoFactorRequired` olursa aynı isteği `code` ekleyerek tekrarlayın.
+
+**Özet:** `GET /summary` görev sayılarını, `GET /summary/projects` proje ilerlemesini (yüzde) verir. Sayılar yalnızca görebildiğiniz görevleri kapsar; iptal edilenler ilerlemeye katılmaz. Geciken görevlerin listesi: `GET /tasks?overdue=true`. Gün, `TIME_ZONE` ayarına göre değişir.
+
+**Etiketler:** Görevde `tags: ["acil", "api"]` gönderin; `PATCH` listenin tamamını değiştirir. Filtre: `GET /tasks?tag=acil` (büyük/küçük harf ayırır).
+
+**Dosyalar:** Dosyayı doğrudan istek gövdesi olarak gönderin (en fazla 10 MB, görev başına 20 dosya). Dosyalar veritabanında saklanır ve yedeklere girer. Silinen dosya geri alınamaz.
+
+```js
+await fetch(`/api/v1/tasks/${id}/attachments?name=${encodeURIComponent(file.name)}`, {
+  method: 'POST',
+  headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream' },
+  body: file,
+});
+```
 
 ## 📜 Komutlar
 

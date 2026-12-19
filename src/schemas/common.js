@@ -16,13 +16,14 @@ const title = z.string().trim().min(1).max(255);
 const longText = z.string().max(10000);
 const search = z.string().trim().min(1).max(255).optional();
 
-// true: sadece silinmiş (geri alınabilir) kayıtlar
-const deleted = z
+const flag = z
   .enum(['true', 'false'])
   .transform((value) => value === 'true')
   .optional();
+// true: sadece silinmiş (geri alınabilir) kayıtlar
+const deleted = flag;
 
 // Düzenlenen kaydın GET ile gelen sürümü
 const version = z.number().int().min(0);
 
-module.exports = { z, listQuery, id, title, longText, search, deleted, version };
+module.exports = { z, listQuery, id, title, longText, search, flag, deleted, version };
