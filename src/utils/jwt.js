@@ -26,9 +26,9 @@ const passwordStamp = (passwordHash) => {
   return crypto.createHash('sha256').update(passwordHash).digest('hex').slice(0, 16);
 };
 
-module.exports = { 
+module.exports = {
   getJwtSecret,
-  signToken, 
-  verifyToken, 
+  signToken,
+  verifyToken,
   passwordStamp,
 };

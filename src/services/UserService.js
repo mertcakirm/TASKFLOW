@@ -1,13 +1,12 @@
-const { ROLES } = require("../constants/enums");
-const { Project } = require("../context/context");
+const { ROLES } = require('../constants/enums');
+const { Project } = require('../context/context');
 
 class UserService {
-
   constructor(userRepository) {
     this.userRepository = userRepository;
   }
 
-  async changeRole(managerId ,userId, newRole) {
+  async changeRole(managerId, userId, newRole) {
     const user = await this.userRepository.findById(userId);
     if (!user) {
       const error = new Error('Kullanıcı bulunamadı.');
@@ -27,10 +26,10 @@ class UserService {
       throw error;
     }
 
-    if(newRole !== ROLES.MANAGER && newRole !== ROLES.USER) {
-        const error = new Error('Bu rol sistemde mevcut değil.');
-        error.statusCode = 400;
-        throw error;
+    if (newRole !== ROLES.MANAGER && newRole !== ROLES.USER) {
+      const error = new Error('Bu rol sistemde mevcut değil.');
+      error.statusCode = 400;
+      throw error;
     }
 
     return await this.userRepository.changeRole(userId, newRole);
@@ -44,7 +43,7 @@ class UserService {
       throw error;
     }
 
-    if(managerId === userId) {
+    if (managerId === userId) {
       const error = new Error('Kendi hesabınızı silemezsiniz.');
       error.statusCode = 403;
       throw error;
@@ -59,7 +58,6 @@ class UserService {
 
     return await this.userRepository.delete(userId);
   }
-
 }
 
 module.exports = UserService;

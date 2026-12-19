@@ -7,7 +7,7 @@ const main = async () => {
   const projects = Project.getTableName();
 
   const emailIndexes = (await queryInterface.showIndex(users)).filter(
-    (index) => index.unique && index.fields.length === 1 && index.fields[0].attribute === 'email'
+    (index) => index.unique && index.fields.length === 1 && index.fields[0].attribute === 'email',
   );
   for (const index of emailIndexes.slice(1)) {
     await queryInterface.removeIndex(users, index.name);
@@ -15,7 +15,7 @@ const main = async () => {
   console.log(`${Math.max(0, emailIndexes.length - 1)} fazla email indeksi silindi.`);
 
   const ownerKeys = (await queryInterface.getForeignKeyReferencesForTable(projects)).filter(
-    (key) => key.columnName === 'ownerId'
+    (key) => key.columnName === 'ownerId',
   );
   for (const key of ownerKeys) {
     await queryInterface.removeConstraint(projects, key.constraintName);

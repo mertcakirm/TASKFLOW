@@ -21,25 +21,22 @@ class TaskService {
     if (queryParams.status) {
       where.status = queryParams.status;
     }
-    
+
     // Öncelik filtresi
     if (queryParams.priority) {
       where.priority = queryParams.priority;
     }
 
-    // Kişiye (Assignee) göre filtreleme 
+    // Kişiye (Assignee) göre filtreleme
     if (queryParams.assigneeId) {
       where.assigneeId = queryParams.assigneeId;
     }
 
-    // Arama filtresi 
+    // Arama filtresi
     if (queryParams.search) {
       const searchTerm = `%${queryParams.search}%`;
-      
-      where[Op.or] = [
-        { title: { [Op.like]: searchTerm } },
-        { description: { [Op.like]: searchTerm } }
-      ];
+
+      where[Op.or] = [{ title: { [Op.like]: searchTerm } }, { description: { [Op.like]: searchTerm } }];
     }
 
     const options = {
@@ -49,8 +46,8 @@ class TaskService {
       order: parseOrder(queryParams, this.taskRepository.model),
       include: [
         { model: Project, as: 'Project', attributes: ['id', 'name'] },
-        { model: User, as: 'Assignee', attributes: ['id', 'name', 'email'] }
-      ]
+        { model: User, as: 'Assignee', attributes: ['id', 'name', 'email'] },
+      ],
     };
 
     const { count, rows } = await this.taskRepository.findAndCountAll(options);
@@ -66,8 +63,8 @@ class TaskService {
         totalPages: totalPages,
         currentPage: page,
         hasNextPage: page < totalPages,
-        hasPrevPage: page > 1
-      }
+        hasPrevPage: page > 1,
+      },
     };
   }
 
@@ -76,8 +73,8 @@ class TaskService {
     const task = await this.taskRepository.findById(id, {
       include: [
         { model: Project, as: 'Project', attributes: ['id', 'name', 'ownerId'] },
-        { model: User, as: 'Assignee', attributes: ['id', 'name', 'email'] }
-      ]
+        { model: User, as: 'Assignee', attributes: ['id', 'name', 'email'] },
+      ],
     });
 
     if (!task) {
@@ -177,9 +174,7 @@ class TaskService {
       limit,
       offset,
       order: [['createdAt', 'DESC']],
-      include: [
-        { model: User, as: 'Assignee', attributes: ['id', 'name', 'email'] }
-      ]
+      include: [{ model: User, as: 'Assignee', attributes: ['id', 'name', 'email'] }],
     };
 
     const { count, rows } = await this.taskRepository.model.findAndCountAll(options);
@@ -189,7 +184,7 @@ class TaskService {
       totalItems: count,
       totalPages: totalPages,
       currentPage: page,
-      tasks: rows
+      tasks: rows,
     };
   }
 }

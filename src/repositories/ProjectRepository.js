@@ -8,7 +8,7 @@ class ProjectRepository extends BaseRepository {
 
   async findByIdWithOwner(id) {
     return await this.model.findByPk(id, {
-      include: [{ model: User, as: 'Owner', attributes: ['id', 'name', 'email'] }]
+      include: [{ model: User, as: 'Owner', attributes: ['id', 'name', 'email'] }],
     });
   }
 }

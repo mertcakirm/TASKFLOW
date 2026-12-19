@@ -12,7 +12,7 @@ const validateRequiredFields = (requiredFields) => {
     if (missingFields.length > 0) {
       return res.status(400).json({
         success: false,
-        message: `Eksik, boş veya metin olmayan zorunlu alanlar: ${missingFields.join(', ')}`
+        message: `Eksik, boş veya metin olmayan zorunlu alanlar: ${missingFields.join(', ')}`,
       });
     }
 

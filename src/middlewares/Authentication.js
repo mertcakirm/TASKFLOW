@@ -13,7 +13,7 @@ const authenticateToken = async (req, res, next) => {
   let decoded;
   try {
     decoded = verifyToken(token);
-  } catch (err) {
+  } catch {
     return res.status(403).json({ message: 'Geçersiz veya süresi dolmuş token.' });
   }
 
@@ -35,8 +35,8 @@ const requireRole = (...roles) => {
     }
 
     const userRole = req.user.role ? req.user.role.toLowerCase() : '';
-    const normalizedRoles = roles.map(role => role.toLowerCase());
-    
+    const normalizedRoles = roles.map((role) => role.toLowerCase());
+
     if (!normalizedRoles.includes(userRole)) {
       return res.status(403).json({ message: 'Erişim yetkiniz bulunmamaktadır.' });
     }
@@ -44,7 +44,6 @@ const requireRole = (...roles) => {
     next();
   };
 };
-
 
 module.exports = {
   authenticateToken,

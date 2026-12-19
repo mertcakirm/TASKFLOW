@@ -4,7 +4,6 @@ const _context = require('../context/context');
 
 // Hatalar Express 5 tarafından errorHandler middleware'ine iletilir.
 class TaskController {
-
   constructor(taskService) {
     this.taskService = taskService;
   }
@@ -14,7 +13,7 @@ class TaskController {
     const result = await taskService.getAllTasks(req.query, req.user.id);
     return res.status(200).json({
       success: true,
-      data: result
+      data: result,
     });
   }
 
@@ -24,7 +23,7 @@ class TaskController {
     const task = await taskService.getTaskById(id, req.user.id);
     return res.status(200).json({
       success: true,
-      data: task
+      data: task,
     });
   }
 
@@ -32,11 +31,11 @@ class TaskController {
   async createTask(req, res) {
     const userId = req.user.id;
     const newTask = await taskService.createTask(req.body, userId);
-      
+
     return res.status(201).json({
       success: true,
       message: 'Görev başarıyla oluşturuldu.',
-      data: newTask
+      data: newTask,
     });
   }
 
@@ -45,11 +44,11 @@ class TaskController {
     const { id } = req.params;
     const userId = req.user.id;
     const updatedTask = await taskService.updateTask(id, req.body, userId);
-      
+
     return res.status(200).json({
       success: true,
       message: 'Görev başarıyla güncellendi.',
-      data: updatedTask
+      data: updatedTask,
     });
   }
 
@@ -58,10 +57,10 @@ class TaskController {
     const { id } = req.params;
     const userId = req.user.id;
     await taskService.deleteTask(id, userId);
-      
+
     return res.status(200).json({
       success: true,
-      message: 'Görev başarıyla silindi.'
+      message: 'Görev başarıyla silindi.',
     });
   }
 
@@ -69,15 +68,13 @@ class TaskController {
   async getTasksByProject(req, res) {
     const { projectId } = req.params;
     const result = await taskService.getTasksByProject(projectId, req.query, req.user.id);
-      
+
     return res.status(200).json({
       success: true,
-      data: result
+      data: result,
     });
   }
 }
-
-
 
 const taskRepositoryInstance = new TaskRepository(_context);
 const taskService = new TaskService(taskRepositoryInstance);

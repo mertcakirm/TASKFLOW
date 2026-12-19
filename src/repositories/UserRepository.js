@@ -2,7 +2,7 @@ const { User } = require('../context/context');
 const BaseRepository = require('./BaseRepository');
 
 class UserRepository extends BaseRepository {
-  constructor(model) {
+  constructor() {
     super(User);
   }
 
@@ -11,19 +11,13 @@ class UserRepository extends BaseRepository {
   }
 
   async changeRole(userId, newRole) {
-    const [affectedRows] = await this.model.update(
-      { role: newRole },
-      { where: { id: userId } }
-    );
+    const [affectedRows] = await this.model.update({ role: newRole }, { where: { id: userId } });
 
     return affectedRows > 0;
   }
 
   async changePassword(userId, newPassword) {
-    const [affectedRows] = await this.model.update(
-      { password: newPassword },
-      { where: { id: userId } }
-    );
+    const [affectedRows] = await this.model.update({ password: newPassword }, { where: { id: userId } });
 
     return affectedRows > 0;
   }

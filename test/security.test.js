@@ -14,8 +14,18 @@ afterEach(() => mock.restoreAll());
 
 const run = async (middleware, req) => {
   const result = { status: null, nextCalled: false, req };
-  const res = { status(code) { result.status = code; return this; }, json() { return this; } };
-  await middleware(req, res, () => { result.nextCalled = true; });
+  const res = {
+    status(code) {
+      result.status = code;
+      return this;
+    },
+    json() {
+      return this;
+    },
+  };
+  await middleware(req, res, () => {
+    result.nextCalled = true;
+  });
   return result;
 };
 
@@ -25,7 +35,7 @@ const authenticate = (dbUser) => {
   return run(authenticateToken, { headers: { authorization: `Bearer ${token}` } });
 };
 
-test('silinen kullanıcının token\'ı reddedilir', async () => {
+test("silinen kullanıcının token'ı reddedilir", async () => {
   const result = await authenticate(null);
   assert.equal(result.status, 401);
   assert.equal(result.nextCalled, false);
@@ -35,7 +45,7 @@ test('şifre değişince eski token reddedilir', async () => {
   assert.equal((await authenticate({ id: 'u1', role: 'manager', password: 'yeni' })).status, 401);
 });
 
-test('rol token\'dan değil veritabanından okunur', async () => {
+test("rol token'dan değil veritabanından okunur", async () => {
   const result = await authenticate({ id: 'u1', role: 'user', password: 'hash' });
   assert.equal(result.nextCalled, true);
   assert.deepEqual(result.req.user, { id: 'u1', role: 'user' });
@@ -48,14 +58,17 @@ test('projesi olan kullanıcı silinmez', async () => {
   assert.equal(repository.delete.mock.callCount(), 0);
 });
 
-const taskService = () => new TaskService({
-  findById: async () => ({ id: 't1', projectId: 'p1', assigneeId: 'worker', Project: { ownerId: 'owner' } }),
-  update: async (id, data) => data,
-});
+const taskService = () =>
+  new TaskService({
+    findById: async () => ({ id: 't1', projectId: 'p1', assigneeId: 'worker', Project: { ownerId: 'owner' } }),
+    update: async (id, data) => data,
+  });
 
 test('atanan kişi görevin sadece durumunu değiştirebilir', async () => {
   assert.deepEqual(await taskService().updateTask('t1', { status: 'completed' }, 'worker'), { status: 'completed' });
-  await assert.rejects(taskService().updateTask('t1', { status: 'completed', title: 'x' }, 'worker'), { statusCode: 403 });
+  await assert.rejects(taskService().updateTask('t1', { status: 'completed', title: 'x' }, 'worker'), {
+    statusCode: 403,
+  });
 });
 
 test('ilgisiz kullanıcı göreve erişemez', async () => {
@@ -69,7 +82,10 @@ test('görev başkasının projesine taşınamaz, id yazılamaz', async () => {
 });
 
 test('proje güncellemesi ownerId ve id yazamaz', async () => {
-  const service = new ProjectService({ findById: async () => ({ ownerId: 'owner' }), update: async (id, data) => data });
+  const service = new ProjectService({
+    findById: async () => ({ ownerId: 'owner' }),
+    update: async (id, data) => data,
+  });
   assert.deepEqual(await service.updateProject('p1', { name: 'n', ownerId: 'x', id: 'y' }, 'owner'), { name: 'n' });
 });
 

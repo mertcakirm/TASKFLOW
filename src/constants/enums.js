@@ -19,7 +19,6 @@ const TASK_PRIORITIES = Object.freeze({
   URGENT: 'urgent',
 });
 
-
 const ROLES = Object.freeze({
   MANAGER: 'manager',
   USER: 'user',

@@ -1,6 +1,6 @@
-const { Op } = require("sequelize");
-const { Task } = require("../context/context");
-const { parsePagination, parseOrder, pick } = require("../utils/query");
+const { Op } = require('sequelize');
+const { Task } = require('../context/context');
+const { parsePagination, parseOrder, pick } = require('../utils/query');
 
 const WRITABLE_FIELDS = ['name', 'description', 'status'];
 
@@ -11,7 +11,11 @@ class ProjectService {
 
   // Kullanıcının sahibi olduğu veya görev aldığı projeler
   async visibleTo(userId) {
-    const tasks = await Task.findAll({ attributes: ['projectId'], where: { assigneeId: userId }, group: ['projectId'] });
+    const tasks = await Task.findAll({
+      attributes: ['projectId'],
+      where: { assigneeId: userId },
+      group: ['projectId'],
+    });
     return { [Op.or]: [{ ownerId: userId }, { id: tasks.map((task) => task.projectId) }] };
   }
 
@@ -27,18 +31,15 @@ class ProjectService {
 
     if (queryParams.search) {
       const searchTerm = `%${queryParams.search}%`;
-      
-      where[Op.or] = [
-        { name: { [Op.like]: searchTerm } }, 
-        { description: { [Op.like]: searchTerm } }
-      ];
+
+      where[Op.or] = [{ name: { [Op.like]: searchTerm } }, { description: { [Op.like]: searchTerm } }];
     }
 
     const options = {
       where,
       limit,
       offset,
-      order: parseOrder(queryParams, this.projectRepository.model)
+      order: parseOrder(queryParams, this.projectRepository.model),
     };
 
     const { count, rows } = await this.projectRepository.model.findAndCountAll(options);
@@ -48,7 +49,7 @@ class ProjectService {
       totalItems: count,
       totalPages: totalPages,
       currentPage: page,
-      projects: rows
+      projects: rows,
     };
   }
 
@@ -61,8 +62,8 @@ class ProjectService {
       throw error;
     }
 
-    const canView = project.ownerId === userId
-      || await Task.count({ where: { projectId: id, assigneeId: userId } }) > 0;
+    const canView =
+      project.ownerId === userId || (await Task.count({ where: { projectId: id, assigneeId: userId } })) > 0;
     if (!canView) {
       const error = new Error('Bu projeyi görüntüleme yetkiniz yok.');
       error.statusCode = 403;
@@ -76,7 +77,7 @@ class ProjectService {
   async createProject(projectData, userId) {
     const dataToCreate = {
       ...pick(projectData, WRITABLE_FIELDS),
-      ownerId: userId
+      ownerId: userId,
     };
 
     return await this.projectRepository.create(dataToCreate);
@@ -128,12 +129,12 @@ class ProjectService {
     if (queryParams.status) {
       where.status = queryParams.status;
     }
-    
+
     const options = {
       where,
       limit,
       offset,
-      order: [['createdAt', 'DESC']]
+      order: [['createdAt', 'DESC']],
     };
 
     const { count, rows } = await this.projectRepository.model.findAndCountAll(options);
@@ -142,7 +143,7 @@ class ProjectService {
       totalItems: count,
       totalPages: Math.ceil(count / limit),
       currentPage: page,
-      projects: rows
+      projects: rows,
     };
   }
 }

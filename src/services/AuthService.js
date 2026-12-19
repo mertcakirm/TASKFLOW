@@ -17,7 +17,7 @@ class AuthService {
     this.userRepository = userRepository;
   }
 
-async register({ email, password, name }) {
+  async register({ email, password, name }) {
     assertPasswordLength(password);
 
     const existingUser = await this.userRepository.findByEmail(email);
@@ -75,7 +75,7 @@ async register({ email, password, name }) {
       error.statusCode = 404;
       throw error;
     }
-    
+
     const isPasswordValid = await bcrypt.compare(oldPassword, user.password);
     if (!isPasswordValid) {
       const error = new Error('Eski şifre yanlış.');
