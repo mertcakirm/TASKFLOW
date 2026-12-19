@@ -1,10 +1,12 @@
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
 const swaggerUi = require('swagger-ui-express');
 const { trustProxy } = require('./config/env');
 const corsOptions = require('./config/cors');
-const requestLogger = require('./middlewares/logger');
+const requestLogger = require('./middlewares/requestLogger');
 const { notFound, errorHandler } = require('./middlewares/errorHandler');
+const { sequelize } = require('./context/context');
 const routes = [
   require('./routes/AuthRoute'),
   require('./routes/UserRoute'),
@@ -17,9 +19,15 @@ const app = express();
 
 if (trustProxy > 0) app.set('trust proxy', trustProxy);
 
-app.use(cors(corsOptions));
 app.use(requestLogger);
+app.use(helmet());
+app.use(cors(corsOptions));
 app.use(express.json());
+
+app.get('/health', async (_req, res) => {
+  await sequelize.authenticate();
+  res.json({ success: true });
+});
 
 for (const { prefix, router } of routes) app.use(prefix, router);
 

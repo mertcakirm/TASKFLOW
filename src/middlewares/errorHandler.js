@@ -1,9 +1,11 @@
-const { UniqueConstraintError, ValidationError, ForeignKeyConstraintError } = require('sequelize');
+const { ConnectionError, UniqueConstraintError, ValidationError, ForeignKeyConstraintError } = require('sequelize');
 const httpError = require('../utils/httpError');
+const logger = require('../utils/logger');
 
 const INVALID_DATA_CODES = ['ER_DATA_TOO_LONG', 'WARN_DATA_TRUNCATED'];
 
 const toClientError = (err) => {
+  if (err instanceof ConnectionError) return httpError(503, 'DATABASE_UNAVAILABLE', 'Veritabanına ulaşılamıyor.');
   if (err instanceof UniqueConstraintError) return httpError(409, 'CONFLICT', 'Bu kayıt zaten mevcut.');
   if (err instanceof ValidationError) {
     return httpError(400, 'VALIDATION_ERROR', err.errors.map((e) => e.message).join(', '));
@@ -28,7 +30,7 @@ const errorHandler = (err, req, res, next) => {
   if (res.headersSent) return next(err);
 
   const { statusCode, code, message, details } = toClientError(err);
-  if (statusCode === 500) console.error(err);
+  if (statusCode >= 500) (req.log ?? logger).error(err);
 
   return res.status(statusCode).json({ success: false, code, message, details });
 };

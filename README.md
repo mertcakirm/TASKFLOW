@@ -1,107 +1,92 @@
 # ✅ TaskFlow
 
-**Node.js** ve **Express** ile geliştirilmiş, **yönetici** ve **çalışan** rollerine sahip bir görev yönetimi (Task Manager) backend API'si. Kullanıcılar proje oluşturabilir, proje içindeki görevleri yönetebilir; yetkiler role göre ayrılır.
+**Node.js** ve **Express** ile geliştirilmiş, **yönetici** ve **çalışan** rollerine sahip bir görev yönetimi (Task Manager) backend API'si.
 
 ## ✨ Özellikler
 
-- **Rol Tabanlı Yetkilendirme:** Yönetici (`Manager`) ve çalışan (`User`) rolleriyle endpoint bazlı erişim kontrolü.
-- **Proje Yönetimi:** Proje oluşturma, listeleme, güncelleme ve silme.
-- **Görev Yönetimi:** Proje içinde görev oluşturma, çalışanlara atama, durum güncelleme ve takip.
-- **Kimlik Doğrulama:** `jsonwebtoken` ile JWT tabanlı oturum yönetimi, `bcrypt` ile güvenli parola hashleme.
-- **ORM Desteği:** `Sequelize` ile veritabanı modelleme ve ilişki yönetimi.
-- **Veritabanı:** MySQL, `umzug` ile migration.
-- **CORS & Ortam Değişkenleri:** `cors` ve `dotenv` ile esnek yapılandırma.
+- **Projeler:** Oluşturma, üye ekleme, başka yöneticiye devretme, silme ve geri alma.
+- **Görevler:** Atama, öncelik, bitiş tarihi, yorumlar, değişiklik geçmişi, silme ve geri alma.
+- **Oturum:** 15 dakikalık erişim token'ı, tek kullanımlık yenileme token'ı, çıkış.
+- **E-posta:** SMTP tanımlanırsa adres doğrulama ve şifre sıfırlama.
+- **Güvenlik:** Girdi doğrulama (`zod`), deneme sınırı, güvenlik başlıkları (`helmet`), `bcrypt`.
+- **İşletim:** Migration (`umzug`), yapısal log (`pino`), `/health`, Docker, yedekleme.
 
 ## 👥 Roller ve Yetkiler
 
-| İşlem | Yönetici | Çalışan |
-| --- | :---: | :---: |
-| Proje oluşturma / silme | ✅ | ❌ |
-| Görev oluşturma ve atama | ✅ | ❌ |
-| Atanan görevleri görüntüleme | ✅ | ✅ |
-| Atanan görevin durumunu güncelleme | ✅ | ✅ |
+| İşlem | Proje sahibi | Proje üyesi | Atanan kişi |
+| --- | :---: | :---: | :---: |
+| Projeyi görüntüleme | ✅ | ✅ | ✅ |
+| Projedeki tüm görevleri görüntüleme | ✅ | ✅ | ❌ (yalnızca kendi görevleri) |
+| Yorum yapma, geçmişi görme | ✅ | ✅ | ✅ |
+| Görev durumunu güncelleme | ✅ | ❌ | ✅ |
+| Görevin diğer alanlarını güncelleme | ✅ | ❌ | ❌ |
+| Görev/proje oluşturma, silme, üye yönetimi | ✅ | ❌ | ❌ |
 
-Herkes yalnızca sahibi olduğu veya görev aldığı projeleri ve bunlardaki görevleri görür. Projesi olan kullanıcı silinemez.
+- Proje oluşturmak, yönetmek ve kullanıcıları yönetmek için **yönetici** (`manager`) rolü gerekir.
+- Projesi olan kullanıcı silinemez; önce projeleri devredilir. Sahibi artık yönetici olmayan bir projeyi herhangi bir yönetici devredebilir.
 
-## 🧰 Kullanılan Teknolojiler & Paketler
+## 🚀 Kurulum
 
-| Alan | Teknoloji |
-| --- | --- |
-| Çalışma Ortamı | Node.js |
-| Framework | Express `^5.3.0` |
-| ORM | Sequelize `^6.37.8` |
-| Veritabanı | MySQL (`mysql2`) |
-| Kimlik Doğrulama | `jsonwebtoken`, `bcrypt` |
-| Diğer | `cors`, `dotenv` |
-| Geliştirme | ESLint, Prettier |
-
-## 📦 Gereksinimler
-
-- [Node.js](https://nodejs.org/) (22.13 veya üzeri)
-- npm
-- MySQL veritabanı
-
-## 🚀 Çalıştırma Adımları
-
-1. Projeyi bilgisayarınıza klonlayın:
+Gerekenler: [Node.js](https://nodejs.org/) 22.13 veya üzeri ve MySQL 8.
 
 ```bash
-   git clone https://github.com/mertcakirm/TASKFLOW.git
+git clone https://github.com/mertcakirm/TASKFLOW.git
+cd TASKFLOW
+npm install
+cp .env.example .env
 ```
 
-2. Proje dizinine gidin:
+`.env` içinde veritabanı bilgilerini ve `JWT_SECRET` değerini doldurun, veritabanını oluşturun (`CREATE DATABASE taskflow;`), sonra:
 
 ```bash
-   cd TASKFLOW
+npm run migrate
+npm start
 ```
 
-3. Gerekli bağımlılıkları yükleyin:
+Yeni kayıtlar çalışan rolüyle açılır. İlk yöneticiyi belirlemek için önce `/api/v1/auth/register` ile kaydolun, sonra:
 
 ```bash
-   npm install
+npm run make-manager -- kullanici@ornek.com
 ```
 
-4. Örnek ayar dosyasını kopyalayıp veritabanı bilgilerini ve `JWT_SECRET` değerini doldurun:
+> Eski sürümden geçiyorsanız önce sunucuyu durdurup `npm run backup` ile yedek alın. `npm run migrate` verilerinizi koruyarak şemayı günceller.
+
+### Docker ile
+
+`.env` içinde `JWT_SECRET` ve `DB_PASSWORD` dolu olmalı. MySQL, migration ve API birlikte başlar:
 
 ```bash
-   cp .env.example .env
+docker compose up -d --build
+docker compose exec api node scripts/make-manager.js kullanici@ornek.com
 ```
 
-5. Veritabanını oluşturun (`CREATE DATABASE taskflow;`) ve tabloları kurun. Her güncellemeden sonra da çalıştırın:
+## 📖 API
 
-```bash
-   npm run migrate
+Tüm uçlar `/api/v1` altındadır. Sunucu çalışırken doküman: `http://localhost:3000/docs` (ham hali: `/openapi.json`).
+
+```jsonc
+// Başarılı; pagination yalnızca listelerde
+{ "success": true, "data": [], "pagination": { "page": 1, "limit": 10, "totalItems": 0, "totalPages": 0 } }
+// Hata; code sabittir, details yalnızca gerektiğinde
+{ "success": false, "code": "VALIDATION_ERROR", "message": "Geçersiz istek.", "details": [{ "field": "name", "message": "..." }] }
 ```
 
-> Eski sürümden geçiyorsanız önce sunucuyu durdurup veritabanını yedekleyin. Bu komut birikmiş indeksleri temizler ve kullanıcı silinince projelerin silinmesini engeller; verilerinize dokunmaz.
+İstemci, erişim token'ı 401 dönünce `POST /auth/refresh` ile yeni bir çift alır ve **her iki token'ı da** saklar. Aynı yenileme token'ı ikinci kez kullanılırsa o oturum kapatılır; bu yüzden eşzamanlı yenileme isteği göndermeyin.
 
-6. Sunucuyu çalıştırın:
-
-```bash
-   npm start
-```
-
-   Geliştirme modunda (otomatik yeniden başlatma):
-
-```bash
-   npm run dev
-```
-
-7. İlk yöneticiyi belirleyin. Yeni kayıtlar her zaman çalışan rolüyle açılır; önce `/api/auth/register` ile kaydolun, sonra:
-
-```bash
-   npm run make-manager -- kullanici@ornek.com
-```
-
-## 📜 Kullanılabilir Komutlar
+## 📜 Komutlar
 
 | Komut | Açıklama |
 | --- | --- |
-| `npm start` | Sunucuyu `node server.js` ile başlatır |
-| `npm run dev` | Sunucuyu `node --watch` ile geliştirme modunda başlatır |
-| `npm test` | Testleri çalıştırır; `taskflow_test` veritabanını silip yeniden kurar |
+| `npm start` / `npm run dev` | Sunucuyu başlatır / değişiklikte yeniden başlatır |
+| `npm run migrate` / `npm run migrate:undo` | Bekleyen migration'ları uygular / sonuncuyu geri alır |
+| `npm test` | `taskflow_test` veritabanını silip yeniden kurar ve testleri çalıştırır |
+| `npm run lint` / `npm run format` | Kodu denetler / biçimlendirir |
 | `npm run make-manager -- <email>` | Kayıtlı kullanıcıyı yönetici yapar |
-| `npm run migrate` | Bekleyen migration'ları uygular |
-| `npm run migrate:undo` | Son migration'ı geri alır |
-| `npm run lint` | Kod kurallarını ve biçimi denetler |
-| `npm run format` | Kodu biçimlendirir |
+| `npm run backup` | `backups/` klasörüne yedek alır (`mysqldump` gerekir) |
+| `npm run backup:check -- <yedek.sql>` | Yedeği geçici bir veritabanına yükleyip dener |
+
+## ⚙️ Canlı ortam
+
+- Proxy arkasında (ör. Nginx) `TRUST_PROXY` değerini proxy sayısına ayarlayın; yoksa tüm kullanıcılar deneme sınırını paylaşır.
+- `CORS_ORIGINS` değerine istemcinizin adresini yazın.
+- `npm run backup` komutunu zamanlayın ve yedekleri başka bir makinede saklayın.

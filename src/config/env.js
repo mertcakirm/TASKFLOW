@@ -20,6 +20,7 @@ const smtpUrl = process.env.SMTP_URL?.trim();
 
 const env = {
   port: integer('PORT', 3000),
+  logLevel: process.env.LOG_LEVEL || 'info',
   corsOrigins: (process.env.CORS_ORIGINS || DEFAULT_CORS_ORIGINS)
     .split(',')
     .map((origin) => origin.trim())

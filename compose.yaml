@@ -1,0 +1,48 @@
+# JWT_SECRET ve DB_PASSWORD .env dosyasından gelir
+x-api: &api
+  build: .
+  image: taskflow-api
+  env_file: .env
+  environment:
+    PORT: 3000
+    DB_HOST: db
+    DB_PORT: 3306
+    DB_NAME: taskflow
+    DB_USER: taskflow
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: taskflow
+      MYSQL_USER: taskflow
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD .env dosyasında tanımlı olmalı}
+      MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      # 127.0.0.1: ilk kurulumdaki geçici sunucu TCP dinlemez, erken "hazır" denmez
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  migrate:
+    <<: *api
+    command: ['node', 'scripts/migrate.js', 'up']
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *api
+    restart: unless-stopped
+    ports:
+      - '${PORT:-3000}:3000'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  db-data:

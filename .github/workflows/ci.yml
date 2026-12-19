@@ -37,3 +37,13 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm audit --audit-level=high
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'JWT_SECRET=ci-secret\nDB_PASSWORD=ci-password\n' > .env
+      - run: docker compose up -d --build
+      - run: curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors http://localhost:3000/health
+      - if: failure()
+        run: docker compose logs

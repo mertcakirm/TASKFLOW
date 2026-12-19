@@ -3,10 +3,11 @@ const { mail } = require('../config/env');
 const { signToken, verifyToken, passwordStamp } = require('../utils/jwt');
 const httpError = require('../utils/httpError');
 const mailer = require('../utils/mailer');
+const logger = require('../utils/logger');
 
 // Yanıt, adresin kayıtlı olup olmadığını belli etmesin diye gönderim beklenmez
 const sendInBackground = (message) => {
-  mailer.send(message).catch((error) => console.error('E-posta gönderilemedi:', error));
+  mailer.send(message).catch((error) => logger.error(error, 'E-posta gönderilemedi'));
 };
 
 class AuthService {

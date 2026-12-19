@@ -1,24 +1,37 @@
 const env = require('./src/config/env');
 const app = require('./src/app');
+const logger = require('./src/utils/logger');
 const { sequelize } = require('./src/context/context');
 const migrator = require('./src/context/migrator');
+
+const SHUTDOWN_TIMEOUT_MS = 10000;
+
+// Yeni istek almayı bırakır, süren istekleri bitirir, sonra veritabanını kapatır
+const shutdown = (server) => {
+  logger.info('Sunucu kapanıyor');
+  setTimeout(() => process.exit(1), SHUTDOWN_TIMEOUT_MS).unref();
+  server.close(async () => {
+    await sequelize.close();
+    process.exit(0);
+  });
+};
 
 const startServer = async () => {
   try {
     await sequelize.authenticate();
-    console.log('Veritabanı bağlantısı başarıyla sağlandı.');
 
     const pending = await migrator.pending();
     if (pending.length > 0) {
       throw new Error(`Uygulanmamış ${pending.length} migration var. Önce "npm run migrate" çalıştırın.`);
     }
 
-    app.listen(env.port, (error) => {
+    const server = app.listen(env.port, (error) => {
       if (error) throw error;
-      console.log(`Sunucu çalışıyor: http://localhost:${env.port}`);
+      logger.info(`Sunucu çalışıyor: http://localhost:${env.port}`);
     });
+    for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => shutdown(server));
   } catch (error) {
-    console.error('Sunucu başlatılırken hata oluştu:', error);
+    logger.fatal(error, 'Sunucu başlatılamadı');
     process.exit(1);
   }
 };
