@@ -1,0 +1,44 @@
+require('dotenv').config({ quiet: true });
+
+const DEFAULT_CORS_ORIGINS = 'http://localhost:5173,https://localhost:5173,http://localhost:3000,http://127.0.0.1:5173';
+
+const errors = [];
+
+const required = (name) => {
+  const value = process.env[name]?.trim();
+  if (!value) errors.push(`${name} tanımlı değil`);
+  return value;
+};
+
+const integer = (name, fallback) => {
+  const value = Number(process.env[name] || fallback);
+  if (!Number.isInteger(value) || value < 0) errors.push(`${name} sıfır veya pozitif tam sayı olmalı`);
+  return value;
+};
+
+const env = {
+  port: integer('PORT', 3000),
+  corsOrigins: (process.env.CORS_ORIGINS || DEFAULT_CORS_ORIGINS)
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+  // Uygulamanın önündeki proxy sayısı; 0 ise X-Forwarded-For başlığına güvenilmez
+  trustProxy: integer('TRUST_PROXY', 0),
+  db: {
+    host: required('DB_HOST'),
+    port: integer('DB_PORT', 3306),
+    name: required('DB_NAME'),
+    user: required('DB_USER'),
+    password: process.env.DB_PASSWORD || '',
+  },
+  jwt: {
+    secret: required('JWT_SECRET'),
+    expiresIn: process.env.JWT_EXPIRES_IN || '1d',
+  },
+};
+
+if (errors.length > 0) {
+  throw new Error(`Ortam değişkenleri hatalı (.env.example dosyasına bakın): ${errors.join(', ')}`);
+}
+
+module.exports = env;

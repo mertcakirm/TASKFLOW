@@ -1,24 +1,13 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
-
-const getJwtSecret = () => {
-  const secret = process.env.JWT_SECRET?.trim();
-
-  if (!secret) {
-    throw new Error('JWT_SECRET ortam değişkeni tanımlı değil. Proje kökündeki .env dosyasına ekleyin.');
-  }
-
-  return secret;
-};
+const env = require('../config/env');
 
 const signToken = (payload) => {
-  return jwt.sign(payload, getJwtSecret(), {
-    expiresIn: process.env.JWT_EXPIRES_IN || '1d',
-  });
+  return jwt.sign(payload, env.jwt.secret, { expiresIn: env.jwt.expiresIn });
 };
 
 const verifyToken = (token) => {
-  return jwt.verify(token, getJwtSecret());
+  return jwt.verify(token, env.jwt.secret);
 };
 
 // Token'a eklenir; şifre değişince hash de değiştiği için eski token'lar geçersiz kalır.
@@ -27,7 +16,6 @@ const passwordStamp = (passwordHash) => {
 };
 
 module.exports = {
-  getJwtSecret,
   signToken,
   verifyToken,
   passwordStamp,

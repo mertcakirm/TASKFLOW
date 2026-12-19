@@ -1,26 +1,21 @@
-require('dotenv').config();
-const http = require('http');
+const env = require('./src/config/env');
 const app = require('./src/app');
-const context = require('./src/context/context');
-const { getJwtSecret } = require('./src/utils/jwt');
-
-const PORT = process.env.PORT || 3000;
-
-const httpServer = http.createServer(app);
+const { sequelize } = require('./src/context/context');
+const migrator = require('./src/context/migrator');
 
 const startServer = async () => {
   try {
-    getJwtSecret();
-
-    await context.sequelize.authenticate();
+    await sequelize.authenticate();
     console.log('Veritabanı bağlantısı başarıyla sağlandı.');
 
-    // alter: true kullanılmaz: her açılışta yeni bir unique indeks ekler, 64 sınırında sunucu açılmaz
-    await context.sequelize.sync();
-    console.log('Tüm modeller veritabanı ile senkronize edildi.');
+    const pending = await migrator.pending();
+    if (pending.length > 0) {
+      throw new Error(`Uygulanmamış ${pending.length} migration var. Önce "npm run migrate" çalıştırın.`);
+    }
 
-    httpServer.listen(PORT, () => {
-      console.log(`Sunucu çalışıyor: http://localhost:${PORT}`);
+    app.listen(env.port, (error) => {
+      if (error) throw error;
+      console.log(`Sunucu çalışıyor: http://localhost:${env.port}`);
     });
   } catch (error) {
     console.error('Sunucu başlatılırken hata oluştu:', error);

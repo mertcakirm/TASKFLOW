@@ -1,9 +1,12 @@
 const express = require('express');
 const cors = require('cors');
 const app = express();
+const { trustProxy } = require('./config/env');
 const corsOptions = require('./config/cors');
 const requestLogger = require('./middlewares/logger');
 const errorHandler = require('./middlewares/errorHandler');
+
+if (trustProxy > 0) app.set('trust proxy', trustProxy);
 
 app.use(cors(corsOptions));
 app.use(requestLogger);

@@ -7,9 +7,10 @@
     "dev": "node --watch server.js",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "test": "node --test",
+    "test": "node --env-file=.env.test --test",
     "make-manager": "node scripts/make-manager.js",
-    "fix-schema": "node scripts/fix-schema.js"
+    "migrate": "node scripts/migrate.js up",
+    "migrate:undo": "node scripts/migrate.js down"
   },
   "keywords": [],
   "author": "",
