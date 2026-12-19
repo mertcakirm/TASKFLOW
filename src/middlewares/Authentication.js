@@ -1,7 +1,8 @@
-const { verifyToken } = require('../utils/jwt');
+const { verifyToken, passwordStamp } = require('../utils/jwt');
+const { User } = require('../context/context');
 
 // 1. Token doğrulama ve kullanıcıyı (id, role vb.) req.user'a atama
-const authenticateToken = (req, res, next) => {
+const authenticateToken = async (req, res, next) => {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
 
@@ -9,18 +10,21 @@ const authenticateToken = (req, res, next) => {
     return res.status(401).json({ message: 'Erişim reddedildi: Token bulunamadı.' });
   }
 
+  let decoded;
   try {
-    const decoded = verifyToken(token);
-    
-    req.user = {
-      ...decoded,
-      id: decoded.id ?? decoded.userId ?? decoded.sub,
-    };
-
-    next();
+    decoded = verifyToken(token);
   } catch (err) {
     return res.status(403).json({ message: 'Geçersiz veya süresi dolmuş token.' });
   }
+
+  // Rol token'dan değil veritabanından okunur: silinen veya rolü değişen kullanıcı hemen etkilenir
+  const user = await User.findByPk(decoded.id);
+  if (!user || decoded.pwd !== passwordStamp(user.password)) {
+    return res.status(401).json({ message: 'Oturum geçersiz. Lütfen tekrar giriş yapın.' });
+  }
+
+  req.user = { id: user.id, role: user.role };
+  next();
 };
 
 // 2. Rol kontrolü middleware

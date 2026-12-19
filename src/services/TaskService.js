@@ -1,21 +1,21 @@
 const { Op } = require('sequelize');
 const { Project, User } = require('../context/context');
+const { parsePagination, parseOrder, pick } = require('../utils/query');
+
+const WRITABLE_FIELDS = ['title', 'description', 'status', 'priority', 'projectId', 'assigneeId'];
 
 class TaskService {
   constructor(taskRepository) {
     this.taskRepository = taskRepository;
   }
 
+  // 1. Kullanıcıya atanan veya kullanıcının projelerindeki görevleri getir
+  async getAllTasks(queryParams, userId) {
+    const { page, limit, offset } = parsePagination(queryParams);
 
-  async getAllTasks(queryParams = {}) {
-    const page = Math.max(1, parseInt(queryParams.page, 10) || 1);
-    const limit = Math.max(1, parseInt(queryParams.limit, 10) || 10);
-    const offset = (page - 1) * limit;
-
-    const sortBy = queryParams.sortBy || 'createdAt';
-    const sortOrder = queryParams.sortOrder && queryParams.sortOrder.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
-
-    const where = {};
+    const where = {
+      [Op.and]: [{ [Op.or]: [{ assigneeId: userId }, { '$Project.ownerId$': userId }] }],
+    };
 
     // Durum filtresi
     if (queryParams.status) {
@@ -46,7 +46,7 @@ class TaskService {
       where,
       limit,
       offset,
-      order: [[sortBy, sortOrder]],
+      order: parseOrder(queryParams, this.taskRepository.model),
       include: [
         { model: Project, as: 'Project', attributes: ['id', 'name'] },
         { model: User, as: 'Assignee', attributes: ['id', 'name', 'email'] }
@@ -72,7 +72,7 @@ class TaskService {
   }
 
   // 2. ID'ye göre görevi proje ve atanan kişi (Assignee) bilgileriyle getir
-  async getTaskById(id) {
+  async getTaskById(id, userId) {
     const task = await this.taskRepository.findById(id, {
       include: [
         { model: Project, as: 'Project', attributes: ['id', 'name', 'ownerId'] },
@@ -85,14 +85,18 @@ class TaskService {
       error.statusCode = 404;
       throw error;
     }
+
+    if (task.Project.ownerId !== userId && task.assigneeId !== userId) {
+      const error = new Error('Bu göreve erişim yetkiniz yok.');
+      error.statusCode = 403;
+      throw error;
+    }
+
     return task;
   }
 
-  // 3. Yeni görev oluştur (İş kuralı: Proje var olmalı ve ekleyen kişi proje sahibi olmalı)
-  async createTask(taskData, userId) {
-    const { projectId } = taskData;
-
-    // Bağlı olduğu projenin varlığını kontrol et
+  // Proje var olmalı ve kullanıcı projenin sahibi olmalı
+  async assertProjectOwner(projectId, userId) {
     const project = await Project.findByPk(projectId);
     if (!project) {
       const error = new Error('Görevin ekleneceği proje bulunamadı.');
@@ -100,36 +104,41 @@ class TaskService {
       throw error;
     }
 
-    // Yetki kontrolü: Sadece proje sahibi bu projeye görev ekleyebilir
     if (project.ownerId !== userId) {
       const error = new Error('Bu projeye görev ekleme yetkiniz yok.');
       error.statusCode = 403;
       throw error;
     }
-
-    return await this.taskRepository.create(taskData);
   }
 
-  // 4. Görevi güncelle (İş kuralı: Proje sahibi veya göreve atanmış kişi güncelleyebilir)
+  // 3. Yeni görev oluştur
+  async createTask(taskData, userId) {
+    await this.assertProjectOwner(taskData.projectId, userId);
+
+    return await this.taskRepository.create(pick(taskData, WRITABLE_FIELDS));
+  }
+
+  // 4. Görevi güncelle (Proje sahibi tüm alanları, göreve atanmış kişi sadece durumu değiştirebilir)
   async updateTask(id, updateData, userId) {
-    const task = await this.getTaskById(id);
+    const task = await this.getTaskById(id, userId);
+    const data = pick(updateData, WRITABLE_FIELDS);
 
-    const project = task.Project;
-    const isOwner = project.ownerId === userId;
-    const isAssignee = task.assigneeId === userId;
-
-    if (!isOwner && !isAssignee) {
-      const error = new Error('Bu görevi güncelleme yetkiniz yok.');
+    if (task.Project.ownerId !== userId && Object.keys(data).some((field) => field !== 'status')) {
+      const error = new Error('Size atanan görevin sadece durumunu güncelleyebilirsiniz.');
       error.statusCode = 403;
       throw error;
     }
 
-    return await this.taskRepository.update(id, updateData);
+    if (data.projectId !== undefined && data.projectId !== task.projectId) {
+      await this.assertProjectOwner(String(data.projectId), userId);
+    }
+
+    return await this.taskRepository.update(id, data);
   }
 
   // 5. Görevi sil (Sadece proje sahibi silebilir)
   async deleteTask(id, userId) {
-    const task = await this.getTaskById(id);
+    const task = await this.getTaskById(id, userId);
 
     const project = task.Project;
     if (project.ownerId !== userId) {
@@ -142,7 +151,7 @@ class TaskService {
   }
 
   // 6. Belirli bir projeye ait görevleri sayfalama ile listele
-  async getTasksByProject(projectId, queryParams = {}) {
+  async getTasksByProject(projectId, queryParams, userId) {
     const project = await Project.findByPk(projectId);
     if (!project) {
       const error = new Error('Proje bulunamadı.');
@@ -150,11 +159,14 @@ class TaskService {
       throw error;
     }
 
-    const page = Math.max(1, parseInt(queryParams.page, 10) || 1);
-    const limit = Math.max(1, parseInt(queryParams.limit, 10) || 10);
-    const offset = (page - 1) * limit;
+    const { page, limit, offset } = parsePagination(queryParams);
 
     const where = { projectId };
+
+    // Proje sahibi olmayanlar sadece kendilerine atanan görevleri görür
+    if (project.ownerId !== userId) {
+      where.assigneeId = userId;
+    }
 
     if (queryParams.status) {
       where.status = queryParams.status;

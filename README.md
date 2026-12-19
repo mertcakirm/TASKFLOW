@@ -19,9 +19,9 @@
 | Proje oluşturma / silme | ✅ | ❌ |
 | Görev oluşturma ve atama | ✅ | ❌ |
 | Atanan görevleri görüntüleme | ✅ | ✅ |
-| Görev durumunu güncelleme | ✅ | ❌ |
+| Atanan görevin durumunu güncelleme | ✅ | ✅ |
 
-<!-- Yetki tablosunu kodunuzdaki gerçek kurallara göre düzenleyin -->
+Herkes yalnızca sahibi olduğu veya görev aldığı projeleri ve bunlardaki görevleri görür. Projesi olan kullanıcı silinemez.
 
 ## 🧰 Kullanılan Teknolojiler & Paketler
 
@@ -85,9 +85,20 @@
    npm run dev / nodemon server.js
 ```
 
+6. İlk yöneticiyi belirleyin. Yeni kayıtlar her zaman çalışan rolüyle açılır; önce `/api/auth/register` ile kaydolun, sonra:
+
+```bash
+   npm run make-manager -- kullanici@ornek.com
+```
+
+> Eski sürümden geçiyorsanız sunucuyu durdurup veritabanını yedekleyin ve bir kez `npm run fix-schema` çalıştırın. Birikmiş indeksleri temizler ve kullanıcı silinince projelerin silinmesini engeller.
+
 ## 📜 Kullanılabilir Komutlar
 
 | Komut | Açıklama |
 | --- | --- |
 | `npm start` | Sunucuyu `node server.js` ile başlatır |
 | `npm run dev` | Sunucuyu `nodemon` ile geliştirme modunda başlatır |
+| `npm test` | Testleri çalıştırır |
+| `npm run make-manager -- <email>` | Kayıtlı kullanıcıyı yönetici yapar |
+| `npm run fix-schema` | Eski veritabanı şemasını bir kez düzeltir |

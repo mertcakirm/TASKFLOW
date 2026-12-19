@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 
 const getJwtSecret = () => {
@@ -20,28 +21,14 @@ const verifyToken = (token) => {
   return jwt.verify(token, getJwtSecret());
 };
 
-const verifyRole = (token, requiredRole) => {
-  const decoded = verifyToken(token);
-
-  if (decoded.role !== requiredRole) {
-    const error = new Error('Yetkisiz erişim.');
-    error.statusCode = 403;
-    throw error;
-  }
-
-  const userId = decoded.id ?? decoded.sub;
-
-  if (!userId) {
-    const error = new Error('Token içeriğinde kullanıcı ID bulunamadı.');
-    error.statusCode = 400;
-    throw error;
-  }
-
-  return userId;
+// Token'a eklenir; şifre değişince hash de değiştiği için eski token'lar geçersiz kalır.
+const passwordStamp = (passwordHash) => {
+  return crypto.createHash('sha256').update(passwordHash).digest('hex').slice(0, 16);
 };
 
 module.exports = { 
+  getJwtSecret,
   signToken, 
   verifyToken, 
-  verifyRole, 
+  passwordStamp,
 };

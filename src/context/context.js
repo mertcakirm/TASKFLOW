@@ -24,8 +24,8 @@ const { User, Project, Task } = _context;
 // --- İLİŞKİLER ---
 
 // 1. Kullanıcı - Proje Sahibi İlişkisi
-User.hasMany(Project, { foreignKey: 'ownerId', as: 'OwnedProjects' });
-Project.belongsTo(User, { foreignKey: 'ownerId', as: 'Owner' });
+User.hasMany(Project, { foreignKey: 'ownerId', onDelete: 'RESTRICT', as: 'OwnedProjects' });
+Project.belongsTo(User, { foreignKey: 'ownerId', onDelete: 'RESTRICT', as: 'Owner' });
 
 // 2. Proje - Görev İlişkisi
 Project.hasMany(Task, { foreignKey: 'projectId', onDelete: 'CASCADE', as: 'Tasks' });

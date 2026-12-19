@@ -1,5 +1,5 @@
 const { Project, User } = require('../context/context');
-const BaseRepository = require('./baseRepository');
+const BaseRepository = require('./BaseRepository');
 
 class ProjectRepository extends BaseRepository {
   constructor() {
@@ -9,12 +9,6 @@ class ProjectRepository extends BaseRepository {
   async findByIdWithOwner(id) {
     return await this.model.findByPk(id, {
       include: [{ model: User, as: 'Owner', attributes: ['id', 'name', 'email'] }]
-    });
-  }
-
-  async findByOwnerId(ownerId) {
-    return await this.model.findAll({
-      where: { ownerId }
     });
   }
 }

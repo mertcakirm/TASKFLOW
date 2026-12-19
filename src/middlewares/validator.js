@@ -3,7 +3,8 @@ const validateRequiredFields = (requiredFields) => {
     const missingFields = [];
 
     for (const field of requiredFields) {
-      if (req.body[field] === undefined || req.body[field] === null || req.body[field] === '') {
+      const value = req.body?.[field];
+      if (typeof value !== 'string' || value.trim() === '') {
         missingFields.push(field);
       }
     }
@@ -11,13 +12,13 @@ const validateRequiredFields = (requiredFields) => {
     if (missingFields.length > 0) {
       return res.status(400).json({
         success: false,
-        message: `Eksik veya boş zorunlu alanlar: ${missingFields.join(', ')}`
+        message: `Eksik, boş veya metin olmayan zorunlu alanlar: ${missingFields.join(', ')}`
       });
     }
 
     next();
   };
 };
-//body içini kontrol eden middleware. Eğer eksik alan varsa 400 döner.
+//body içini kontrol eden middleware. Eksik, boş veya metin olmayan alan varsa 400 döner.
 
 module.exports = { validateRequiredFields };

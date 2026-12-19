@@ -1,5 +1,5 @@
 const { User } = require('../context/context');
-const BaseRepository = require('./baseRepository');
+const BaseRepository = require('./BaseRepository');
 
 class UserRepository extends BaseRepository {
   constructor(model) {

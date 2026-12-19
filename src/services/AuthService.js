@@ -1,6 +1,16 @@
 const bcrypt = require('bcrypt');
-const { signToken } = require('../utils/jwt');
+const { signToken, passwordStamp } = require('../utils/jwt');
 const { ROLES } = require('../constants/enums');
+
+const MIN_PASSWORD_LENGTH = 8;
+
+const assertPasswordLength = (password) => {
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    const error = new Error(`Şifre en az ${MIN_PASSWORD_LENGTH} karakter olmalıdır.`);
+    error.statusCode = 400;
+    throw error;
+  }
+};
 
 class AuthService {
   constructor(userRepository) {
@@ -8,20 +18,13 @@ class AuthService {
   }
 
 async register({ email, password, name }) {
+    assertPasswordLength(password);
+
     const existingUser = await this.userRepository.findByEmail(email);
     if (existingUser) {
       const error = new Error('Bu email adresi zaten kullanımda.');
       error.statusCode = 409;
       throw error;
-    }
-
-    // 2. Sistemdeki toplam kullanıcı sayısının kontrol  (İlk kullanıcı mı?)
-    const userCount = await this.userRepository.model.count();
-
-    // 3. Rol belirleme: Eğer hiç kullanıcı yoksa ilk kullanıcı Manager olur
-    let assignedRole = ROLES ? ROLES.USER : 'user';
-    if (userCount === 0) {
-      assignedRole = ROLES && ROLES.MANAGER ? ROLES.MANAGER : 'manager';
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -30,7 +33,7 @@ async register({ email, password, name }) {
       email,
       password: hashedPassword,
       name,
-      role: assignedRole,
+      role: ROLES.USER,
     });
 
     return this.buildAuthResponse(newUser);
@@ -64,6 +67,8 @@ async register({ email, password, name }) {
       throw error;
     }
 
+    assertPasswordLength(newPassword);
+
     const user = await this.userRepository.findById(id);
     if (!user) {
       const error = new Error('Kullanıcı bulunamadı.');
@@ -81,11 +86,15 @@ async register({ email, password, name }) {
     const hashedPassword = await bcrypt.hash(newPassword, 10);
     await this.userRepository.changePassword(id, hashedPassword);
 
-    return { message: 'Şifre başarıyla güncellendi.' };
+    // Eski token geçersiz kaldığı için yenisi dönülür
+    return {
+      message: 'Şifre başarıyla güncellendi.',
+      ...this.buildAuthResponse({ id, role: user.role, password: hashedPassword }),
+    };
   }
 
   buildAuthResponse(user) {
-    const token = signToken({ id: user.id, role: user.role });
+    const token = signToken({ id: user.id, role: user.role, pwd: passwordStamp(user.password) });
     return {
       token,
       role: user.role,

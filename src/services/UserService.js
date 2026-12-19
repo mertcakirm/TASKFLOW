@@ -1,4 +1,5 @@
 const { ROLES } = require("../constants/enums");
+const { Project } = require("../context/context");
 
 class UserService {
 
@@ -8,10 +9,6 @@ class UserService {
 
   async changeRole(managerId ,userId, newRole) {
     const user = await this.userRepository.findById(userId);
-    console.log(managerId);
-    console.log(userId);
-    console.log(newRole);
-    
     if (!user) {
       const error = new Error('Kullanıcı bulunamadı.');
       error.statusCode = 404;
@@ -50,6 +47,13 @@ class UserService {
     if(managerId === userId) {
       const error = new Error('Kendi hesabınızı silemezsiniz.');
       error.statusCode = 403;
+      throw error;
+    }
+
+    const projectCount = await Project.count({ where: { ownerId: userId } });
+    if (projectCount > 0) {
+      const error = new Error('Projesi olan kullanıcı silinemez. Önce projelerini silin.');
+      error.statusCode = 409;
       throw error;
     }
 

@@ -1,20 +1,25 @@
 const { Op } = require("sequelize");
+const { Task } = require("../context/context");
+const { parsePagination, parseOrder, pick } = require("../utils/query");
+
+const WRITABLE_FIELDS = ['name', 'description', 'status'];
 
 class ProjectService {
   constructor(projectRepository) {
     this.projectRepository = projectRepository;
   }
 
-  // 1. Tüm projeleri sayfalama (pagination) ve sıralama desteğiyle getir
-  async getAllProjects(queryParams = {}) {
-    const page = Math.max(1, parseInt(queryParams.page, 10) || 1);
-    const limit = Math.max(1, parseInt(queryParams.limit, 10) || 10);
-    const offset = (page - 1) * limit;
+  // Kullanıcının sahibi olduğu veya görev aldığı projeler
+  async visibleTo(userId) {
+    const tasks = await Task.findAll({ attributes: ['projectId'], where: { assigneeId: userId }, group: ['projectId'] });
+    return { [Op.or]: [{ ownerId: userId }, { id: tasks.map((task) => task.projectId) }] };
+  }
 
-    const sortBy = queryParams.sortBy || 'createdAt';
-    const sortOrder = queryParams.sortOrder && queryParams.sortOrder.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
+  // 1. Kullanıcının görebildiği projeleri sayfalama (pagination) ve sıralama desteğiyle getir
+  async getAllProjects(queryParams, userId) {
+    const { page, limit, offset } = parsePagination(queryParams);
 
-    const where = {};
+    const where = { [Op.and]: [await this.visibleTo(userId)] };
 
     if (queryParams.status) {
       where.status = queryParams.status;
@@ -33,7 +38,7 @@ class ProjectService {
       where,
       limit,
       offset,
-      order: [[sortBy, sortOrder]]
+      order: parseOrder(queryParams, this.projectRepository.model)
     };
 
     const { count, rows } = await this.projectRepository.model.findAndCountAll(options);
@@ -48,20 +53,29 @@ class ProjectService {
   }
 
   // 2. ID'ye göre projeyi sahibiyle (Owner) birlikte getir
-  async getProjectById(id) {
+  async getProjectById(id, userId) {
     const project = await this.projectRepository.findByIdWithOwner(id);
     if (!project) {
       const error = new Error('Proje bulunamadı.');
       error.statusCode = 404;
       throw error;
     }
+
+    const canView = project.ownerId === userId
+      || await Task.count({ where: { projectId: id, assigneeId: userId } }) > 0;
+    if (!canView) {
+      const error = new Error('Bu projeyi görüntüleme yetkiniz yok.');
+      error.statusCode = 403;
+      throw error;
+    }
+
     return project;
   }
 
   // 3. Yeni proje oluştur (ownerId'yi oturum açan kullanıcıdan otomatik ata)
   async createProject(projectData, userId) {
     const dataToCreate = {
-      ...projectData,
+      ...pick(projectData, WRITABLE_FIELDS),
       ownerId: userId
     };
 
@@ -84,7 +98,7 @@ class ProjectService {
       throw error;
     }
 
-    return await this.projectRepository.update(id, updateData);
+    return await this.projectRepository.update(id, pick(updateData, WRITABLE_FIELDS));
   }
 
   // 5. Projeyi sil (Sadece proje sahibi silebilir)
@@ -106,13 +120,10 @@ class ProjectService {
   }
 
   // 6. Belirli bir kullanıcıya ait projeleri sayfalama ile getir
-  async getProjectsByOwner(ownerId, queryParams = {}) {
-    const page = parseInt(queryParams.page, 10) || 1;
-    const limit = parseInt(queryParams.limit, 10) || 10;
-    const offset = (page - 1) * limit;
+  async getProjectsByOwner(ownerId, queryParams, userId) {
+    const { page, limit, offset } = parsePagination(queryParams);
 
-
-    const where = { ownerId };
+    const where = { ownerId, [Op.and]: [await this.visibleTo(userId)] };
 
     if (queryParams.status) {
       where.status = queryParams.status;
