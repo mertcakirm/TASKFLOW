@@ -1,4 +1,3 @@
-process.env.JWT_SECRET = 'test-secret';
 const { test, afterEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const { User, Project } = require('../src/context/context');
