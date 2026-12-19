@@ -26,7 +26,7 @@
 | Görevin diğer alanlarını güncelleme | ✅ | ❌ | ❌ |
 | Görev/proje oluşturma, silme, üye yönetimi | ✅ | ❌ | ❌ |
 
-- Proje oluşturmak, yönetmek ve kullanıcıları yönetmek için **yönetici** (`manager`) rolü gerekir.
+- Proje oluşturmak, yönetmek ve kullanıcıları yönetmek için **yönetici** (`manager`) rolü gerekir. Rolü alınan proje sahibi projeyi ve görevlerini yalnızca görüntüler; kendisine atanan görevin durumunu yine değiştirebilir.
 - Projesi olan kullanıcı silinemez; önce projeleri devredilir. Sahibi artık yönetici olmayan bir projeyi herhangi bir yönetici devredebilir.
 
 ## 🚀 Kurulum

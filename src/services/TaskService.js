@@ -1,7 +1,10 @@
 const { Op } = require('sequelize');
 const { sequelize, Project, ProjectMember, TaskComment, TaskHistory, User } = require('../context/context');
 const { toFindOptions, toPage } = require('../utils/pagination');
+const { ROLES } = require('../constants/enums');
+const assertRole = require('../utils/assertRole');
 const assertVersion = require('../utils/assertVersion');
+const contains = require('../utils/contains');
 const httpError = require('../utils/httpError');
 
 const DETAILS = [
@@ -31,8 +34,7 @@ class TaskService {
     if (projectId) conditions.push({ projectId });
     if (assigneeId) conditions.push({ assigneeId });
     if (search) {
-      const like = { [Op.like]: `%${search}%` };
-      conditions.push({ [Op.or]: [{ title: like }, { description: like }] });
+      conditions.push({ [Op.or]: [{ title: contains(search) }, { description: contains(search) }] });
     }
 
     return toPage(
@@ -67,12 +69,21 @@ class TaskService {
     if (project.ownerId !== userId) throw httpError(403, 'FORBIDDEN', 'Bu projeye görev ekleme yetkiniz yok.');
   }
 
+  // MySQL büyük/küçük harf ayırmaz, JavaScript ayırır: kimlik veritabanındaki haliyle saklanır
+  async resolveAssignee(data) {
+    if (!data.assigneeId) return;
+    const assignee = await User.findByPk(data.assigneeId, { attributes: ['id'] });
+    if (!assignee) throw httpError(400, 'RELATED_NOT_FOUND', 'Atanacak kullanıcı bulunamadı.');
+    data.assigneeId = assignee.id;
+  }
+
   async record(task, userId, action, changes, transaction) {
     await TaskHistory.create({ taskId: task.id, userId, action, changes }, { transaction });
   }
 
   async createTask(data, userId) {
     await this.assertProjectOwner(data.projectId, userId);
+    await this.resolveAssignee(data);
     return await sequelize.transaction(async (transaction) => {
       const task = await this.taskRepository.create(data, { transaction });
       await this.record(task, userId, 'created', null, transaction);
@@ -80,21 +91,24 @@ class TaskService {
     });
   }
 
-  // Proje sahibi tüm alanları, göreve atanmış kişi sadece durumu değiştirebilir
-  async updateTask(id, { version, ...data }, userId) {
+  // Proje sahibi (yönetici ise) tüm alanları, göreve atanmış kişi sadece durumu değiştirebilir
+  async updateTask(id, { version, ...data }, user) {
+    const userId = user.id;
     const task = await this.getTask(id, userId);
+    const statusOnly = Object.keys(data).every((field) => field === 'status');
 
-    if (task.Project.ownerId !== userId) {
-      if (task.assigneeId !== userId) throw httpError(403, 'FORBIDDEN', 'Bu görevi güncelleme yetkiniz yok.');
-      if (Object.keys(data).some((field) => field !== 'status')) {
-        throw httpError(403, 'FORBIDDEN', 'Size atanan görevin sadece durumunu güncelleyebilirsiniz.');
+    if (task.assigneeId !== userId || !statusOnly) {
+      if (task.Project.ownerId !== userId) {
+        throw httpError(403, 'FORBIDDEN', 'Yalnızca size atanan görevin durumunu güncelleyebilirsiniz.');
       }
+      assertRole(user, [ROLES.MANAGER]);
     }
     if (data.projectId && data.projectId !== task.projectId) {
       await this.assertProjectOwner(data.projectId, userId);
     }
 
     assertVersion(task, version);
+    await this.resolveAssignee(data);
 
     const changes = Object.fromEntries(
       Object.entries(data)

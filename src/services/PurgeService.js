@@ -13,10 +13,20 @@ const purge = async () => {
   await Invitation.destroy({ where: { acceptedAt: null, expiresAt: { [Op.lt]: now } } });
   if (deletedRetentionDays === 0) return;
 
-  const options = { where: { deletedAt: { [Op.lt]: new Date(now - deletedRetentionDays * DAY) } }, force: true };
+  const expired = { deletedAt: { [Op.lt]: new Date(now - deletedRetentionDays * DAY) } };
   await sequelize.transaction(async (transaction) => {
-    const tasks = await Task.destroy({ ...options, transaction });
-    const projects = await Project.destroy({ ...options, transaction });
+    const rows = await Project.findAll({
+      attributes: ['id'],
+      where: expired,
+      paranoid: false,
+      lock: transaction.LOCK.UPDATE,
+      transaction,
+    });
+    const projectId = rows.map(({ id }) => id);
+    const options = { force: true, transaction };
+    // Projeyle birlikte giden görevler de sayılsın diye önce görevler silinir
+    const tasks = await Task.destroy({ where: { [Op.or]: [expired, { projectId }] }, ...options });
+    const projects = await Project.destroy({ where: { id: projectId }, ...options });
     if (tasks + projects > 0) await record({ action: 'purge.completed', details: { tasks, projects } }, transaction);
   });
 };

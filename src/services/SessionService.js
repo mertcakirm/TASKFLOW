@@ -1,5 +1,4 @@
 const crypto = require('crypto');
-const { Op } = require('sequelize');
 const { sequelize, RefreshToken, User } = require('../context/context');
 const { jwt, refreshTokenDays } = require('../config/env');
 const { signToken, passwordStamp } = require('../utils/jwt');
@@ -13,7 +12,6 @@ class SessionService {
   async create(user, { familyId = crypto.randomUUID(), transaction } = {}) {
     const refreshToken = createSecret();
 
-    await RefreshToken.destroy({ where: { userId: user.id, expiresAt: { [Op.lt]: new Date() } }, transaction });
     await RefreshToken.create(
       {
         userId: user.id,

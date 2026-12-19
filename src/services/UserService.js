@@ -1,8 +1,10 @@
 const { Op } = require('sequelize');
-const { Invitation, Project } = require('../context/context');
+const { sequelize, Invitation, Project, User } = require('../context/context');
+const { ROLES } = require('../constants/enums');
 const { toFindOptions, toPage } = require('../utils/pagination');
+const contains = require('../utils/contains');
 const httpError = require('../utils/httpError');
-const { audited } = require('./AuditService');
+const { record } = require('./AuditService');
 
 const PUBLIC_FIELDS = ['id', 'name', 'email', 'role', 'totpEnabledAt', 'createdAt'];
 
@@ -16,8 +18,7 @@ class UserService {
     const where = {};
     if (role) where.role = role;
     if (search) {
-      const like = { [Op.like]: `%${search}%` };
-      where[Op.or] = [{ name: like }, { email: like }];
+      where[Op.or] = [{ name: contains(search) }, { email: contains(search) }];
     }
 
     return toPage(
@@ -26,29 +27,39 @@ class UserService {
     );
   }
 
-  async getUser(id) {
-    return await this.userRepository.findById(id, { attributes: PUBLIC_FIELDS });
+  async getUser(id, options = {}) {
+    return await this.userRepository.findById(id, { attributes: PUBLIC_FIELDS, ...options });
   }
 
-  async findOther(managerId, userId, selfMessage) {
-    const user = await this.getUser(userId);
+  // Yönetici satırları kilitlenir: aynı anda birbirini düşüren yöneticilerden ikincisi reddedilir
+  async findOther(managerId, userId, selfMessage, transaction) {
+    const managers = await User.findAll({
+      attributes: ['id'],
+      where: { role: ROLES.MANAGER },
+      lock: transaction.LOCK.UPDATE,
+      transaction,
+    });
+    if (!managers.some(({ id }) => id === managerId)) {
+      throw httpError(403, 'FORBIDDEN', 'Erişim yetkiniz bulunmamaktadır.');
+    }
+
+    const user = await this.getUser(userId, { transaction });
     if (!user) throw httpError(404, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı.');
     if (user.id === managerId) throw httpError(403, 'FORBIDDEN', selfMessage);
     return user;
   }
 
   async changeRole(managerId, userId, role) {
-    const user = await this.findOther(managerId, userId, 'Kendi rolünüzü değiştiremezsiniz.');
-    if (user.role === role) return user;
+    return await sequelize.transaction(async (transaction) => {
+      const user = await this.findOther(managerId, userId, 'Kendi rolünüzü değiştiremezsiniz.', transaction);
+      if (user.role === role) return user;
 
-    const details = { from: user.role, to: role };
-    return await audited(
-      { actorId: managerId, action: 'user.role_changed', targetId: userId, details },
-      async (transaction) => {
-        await this.revokeInvitations(userId, transaction);
-        return await user.update({ role }, { transaction });
-      },
-    );
+      const details = { from: user.role, to: role };
+      await this.revokeInvitations(user.id, transaction);
+      await user.update({ role }, { transaction });
+      await record({ actorId: managerId, action: 'user.role_changed', targetId: user.id, details }, transaction);
+      return user;
+    });
   }
 
   // Yetkisi alınan yönetici, önceden gönderdiği davetlerle geri dönemesin
@@ -57,27 +68,29 @@ class UserService {
   }
 
   async deleteUser(managerId, userId) {
-    const user = await this.findOther(managerId, userId, 'Kendi hesabınızı silemezsiniz.');
+    await sequelize.transaction(async (transaction) => {
+      const user = await this.findOther(managerId, userId, 'Kendi hesabınızı silemezsiniz.', transaction);
 
-    // Silinmiş ama geri alınabilir projeler de kullanıcıya bağlıdır
-    const projects = await Project.findAll({
-      attributes: ['id', 'name', 'deletedAt'],
-      where: { ownerId: user.id },
-      paranoid: false,
-    });
-    if (projects.length > 0) {
-      throw httpError(
-        409,
-        'USER_OWNS_PROJECTS',
-        'Projesi olan kullanıcı silinemez. Önce projeleri devredin.',
-        projects,
-      );
-    }
+      // Silinmiş ama geri alınabilir projeler de kullanıcıya bağlıdır
+      const projects = await Project.findAll({
+        attributes: ['id', 'name', 'deletedAt'],
+        where: { ownerId: user.id },
+        paranoid: false,
+        transaction,
+      });
+      if (projects.length > 0) {
+        throw httpError(
+          409,
+          'USER_OWNS_PROJECTS',
+          'Projesi olan kullanıcı silinemez. Önce projeleri devredin.',
+          projects,
+        );
+      }
 
-    const details = { email: user.email, role: user.role };
-    await audited({ actorId: managerId, action: 'user.deleted', targetId: userId, details }, async (transaction) => {
-      await this.revokeInvitations(userId, transaction);
+      const details = { email: user.email, role: user.role };
+      await this.revokeInvitations(user.id, transaction);
       await user.destroy({ transaction });
+      await record({ actorId: managerId, action: 'user.deleted', targetId: user.id, details }, transaction);
     });
   }
 }

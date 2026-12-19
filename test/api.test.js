@@ -1,12 +1,15 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const { execFileSync, spawnSync } = require('node:child_process');
+const bcrypt = require('bcrypt');
 const mysql = require('mysql2/promise');
 const env = require('../src/config/env');
 const app = require('../src/app');
-const { sequelize, Project, User, Task } = require('../src/context/context');
+const { sequelize, Invitation, Project, User, Task } = require('../src/context/context');
 const mailer = require('../src/utils/mailer');
 const migrator = require('../src/context/migrator');
 const InvitationService = require('../src/services/InvitationService');
+const SessionService = require('../src/services/SessionService');
 const { purge } = require('../src/services/PurgeService');
 const { codeAt, currentStep } = require('../src/utils/totp');
 
@@ -42,6 +45,16 @@ const patchTask = async (token, body) => {
 
 const register = (token, name, password = PASSWORD) =>
   api('POST', '/auth/register', { body: { token, password, name } });
+
+const createUser = async (name, role = 'manager') => {
+  const user = await User.create({
+    name,
+    email: `${name}@example.com`,
+    role,
+    password: await bcrypt.hash(PASSWORD, 4),
+  });
+  return { id: user.id, token: (await new SessionService().create(user)).accessToken };
+};
 
 before(async () => {
   // Bu testler veritabanını siler: yanlışlıkla gerçek veritabanında çalışmasın
@@ -440,7 +453,146 @@ test('süresi dolan silinmiş kayıtlar kalıcı silinir, diğerleri kalır', as
   assert.equal(await Task.count({ where: { projectId: expired.id }, paranoid: false }), 0);
 
   const logs = await api('GET', '/audit-logs?action=purge.completed', { token: tokens.manager });
-  assert.deepEqual(logs.body.data[0].details, { tasks: 0, projects: 1 });
+  assert.deepEqual(logs.body.data[0].details, { tasks: 1, projects: 1 });
+});
+
+test('aynı kullanıcının cihazları aynı anda oturum yenileyebilir', async () => {
+  const { id } = await createUser('cihaz');
+  const user = await User.findByPk(id);
+  const sessions = [];
+  for (let i = 0; i < 6; i++) sessions.push(await new SessionService().create(user));
+  const results = await Promise.all(
+    sessions.map(({ refreshToken }) => api('POST', '/auth/refresh', { body: { refreshToken } })),
+  );
+  assert.deepEqual([...new Set(results.map((result) => result.status))], [200]);
+});
+
+test('sahip, yönetici yetkisi olmadan görevleri düzenleyemez', async (t) => {
+  const owner = await createUser('sahip');
+  const created = await Project.create({ name: 'p', ownerId: owner.id });
+  const own = await Task.create({ title: 't', projectId: created.id });
+  const update = async (body) => {
+    const { version } = await Task.findByPk(own.id);
+    return api('PATCH', `/tasks/${own.id}`, { token: owner.token, body: { version, ...body } });
+  };
+
+  t.after(() => (env.requireManager2fa = false));
+  env.requireManager2fa = true;
+  assert.equal((await update({ title: 'x' })).body.code, 'TWO_FACTOR_SETUP_REQUIRED');
+  env.requireManager2fa = false;
+  assert.equal((await update({ title: 'x', assigneeId: owner.id.toUpperCase() })).status, 200);
+  assert.equal((await Task.findByPk(own.id)).assigneeId, owner.id);
+
+  await User.update({ role: 'user' }, { where: { id: owner.id } });
+  assert.equal((await update({ title: 'y' })).status, 403);
+  assert.equal((await update({ status: 'completed' })).status, 200, 'atanan kişi olarak');
+  await own.reload();
+  await own.update({ assigneeId: null });
+  assert.equal((await update({ status: 'pending' })).status, 403);
+});
+
+test('kayıtsız adreste de şifre karşılaştırılır', async (t) => {
+  const compare = t.mock.method(bcrypt, 'compare');
+  const body = { email: 'kayitsiz@example.com', password: 'yanlis' };
+  assert.equal((await api('POST', '/auth/login', { body, ip: '10.3.0.1' })).status, 401);
+  assert.equal(compare.mock.callCount(), 1);
+});
+
+test('yöneticiler aynı anda birbirini düşüremez veya silemez', async () => {
+  const requests = {
+    düşürme: (actor, target) => api('PATCH', `/users/${target.id}`, { token: actor.token, body: { role: 'user' } }),
+    silme: (actor, target) => api('DELETE', `/users/${target.id}`, { token: actor.token }),
+  };
+  for (const [name, request] of Object.entries(requests)) {
+    const pair = [
+      await createUser(`${name === 'silme' ? 's' : 'd'}1`),
+      await createUser(`${name === 'silme' ? 's' : 'd'}2`),
+    ];
+    const statuses = (await Promise.all([request(...pair), request(pair[1], pair[0])])).map((result) => result.status);
+    assert.equal(statuses.filter((status) => status < 300).length, 1, `${name}: ${statuses}`);
+    assert.ok(!statuses.includes(500), `${name}: ${statuses}`);
+    assert.equal(await User.count({ where: { id: pair.map(({ id }) => id), role: 'manager' } }), 1, name);
+  }
+});
+
+test('aynı adrese eşzamanlı davetler kilitlenmez', async () => {
+  const [first, second] = [await createUser('davet1'), await createUser('davet2')];
+  const invite = (email, { token }) => api('POST', '/invitations', { token, body: { email } });
+  for (let i = 0; i < 15; i++) {
+    const email = `cift${i}@example.com`;
+    const sameManager = await Promise.all(Array.from({ length: 4 }, () => invite(email, first)));
+    assert.deepEqual([...new Set(sameManager.map((result) => result.status))], [201]);
+    assert.equal(await Invitation.count({ where: { email } }), 1);
+
+    const shared = `ortak${i}@example.com`;
+    const twoManagers = await Promise.all([first, second, first, second].map((manager) => invite(shared, manager)));
+    assert.deepEqual([...new Set(twoManagers.map((result) => result.status))], [201]);
+  }
+});
+
+test('proje oluşturma ve güncelleme yönetim kaydına yazılır', async () => {
+  const { token } = await createUser('kayit');
+  const { id } = (await api('POST', '/projects', { token, body: { name: 'a' } })).body.data;
+  const same = await api('PATCH', `/projects/${id}`, { token, body: { version: 0, name: 'a' } });
+  assert.equal(same.body.data.version, 0);
+  assert.equal((await api('PATCH', `/projects/${id}`, { token, body: { version: 0, name: 'b' } })).status, 200);
+  const logs = (await api('GET', `/audit-logs?targetId=${id}&sortOrder=asc`, { token })).body.data;
+  assert.deepEqual(
+    logs.map((log) => [log.action, log.details]),
+    [
+      ['project.created', null],
+      ['project.updated', { fields: ['name'] }],
+    ],
+  );
+});
+
+test('arama joker karakterleri yazıldığı gibi arar', async () => {
+  const { id, token } = await createUser('arama');
+  for (const name of ['100% a_b', 'a\\b', 'axb']) await Project.create({ name, ownerId: id });
+  const search = async (text) =>
+    (await api('GET', `/projects?deleted=false&search=${encodeURIComponent(text)}`, { token })).body.data.map(
+      (found) => found.name,
+    );
+  assert.deepEqual(await search('%'), ['100% a_b']);
+  assert.deepEqual(await search('a_b'), ['100% a_b']);
+  assert.deepEqual(await search('a\\b'), ['a\\b']);
+  assert.equal((await search('b')).length, 3);
+});
+
+test('bozuk kimlik ve adresler başka kayda dokunmaz, 500 dönmez', async () => {
+  const { id, token } = await createUser('bozuk');
+  await new InvitationService().issue({ email: 'kimlik@example.com', role: 'user' }, null);
+  const invitation = await Invitation.findOne({ where: { email: 'kimlik@example.com' } });
+  assert.equal((await api('DELETE', `/invitations/${invitation.id}abc`, { token })).status, 404);
+  assert.ok(await Invitation.findByPk(invitation.id));
+  assert.equal((await api('GET', '/tasks/%E0', { token })).status, 400);
+
+  // JWT_SECRET değişince eski sır çözülemez
+  await User.update({ totpSecret: 'A'.repeat(64) }, { where: { id } });
+  const enable = await api('POST', '/auth/2fa/enable', { token, body: { code: '123456' }, ip: '10.3.0.2' });
+  assert.equal(enable.body.code, 'TWO_FACTOR_NOT_SET_UP');
+});
+
+test('hatalı ayarla başlamaz, log kapalıyken de hatalar izlemeye gider', () => {
+  for (const setting of [{ JWT_EXPIRES_IN: '900' }, { JWT_EXPIRES_IN: 'abc' }, { LOG_LEVEL: 'x' }]) {
+    const { status, stderr } = spawnSync(process.execPath, ['-e', "require('./src/config/env')"], {
+      env: { ...process.env, ...setting },
+      encoding: 'utf8',
+    });
+    assert.equal(status, 1);
+    assert.match(stderr, new RegExp(Object.keys(setting)[0]));
+  }
+
+  const script = `
+    require('./src/utils/monitoring').captureError = (error) => console.log('izlendi ' + error.message);
+    require('./src/utils/logger').error(new Error('hata'));`;
+  for (const LOG_LEVEL of ['silent', 'fatal']) {
+    const output = execFileSync(process.execPath, ['-e', script], {
+      env: { ...process.env, LOG_LEVEL },
+      encoding: 'utf8',
+    });
+    assert.equal(output, 'izlendi hata\n', LOG_LEVEL);
+  }
 });
 
 test('hatalı istekler sabit kod ve alan ayrıntısı döner', async () => {

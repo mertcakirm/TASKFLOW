@@ -16,8 +16,11 @@ const title = z.string().trim().min(1).max(255);
 const longText = z.string().max(10000);
 const search = z.string().trim().min(1).max(255).optional();
 
-// Sadece silinmiş (geri alınabilir) kayıtlar
-const deleted = z.literal('true').optional();
+// true: sadece silinmiş (geri alınabilir) kayıtlar
+const deleted = z
+  .enum(['true', 'false'])
+  .transform((value) => value === 'true')
+  .optional();
 
 // Düzenlenen kaydın GET ile gelen sürümü
 const version = z.number().int().min(0);

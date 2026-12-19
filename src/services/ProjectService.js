@@ -1,10 +1,11 @@
 const { Op } = require('sequelize');
-const { ProjectMember, Task, User } = require('../context/context');
+const { sequelize, ProjectMember, Task, User } = require('../context/context');
 const { ROLES } = require('../constants/enums');
 const { toFindOptions, toPage } = require('../utils/pagination');
 const assertVersion = require('../utils/assertVersion');
+const contains = require('../utils/contains');
 const httpError = require('../utils/httpError');
-const { audited } = require('./AuditService');
+const { audited, record } = require('./AuditService');
 
 class ProjectService {
   constructor(projectRepository) {
@@ -31,8 +32,7 @@ class ProjectService {
     if (status) conditions.push({ status });
     if (ownerId) conditions.push({ ownerId });
     if (search) {
-      const like = { [Op.like]: `%${search}%` };
-      conditions.push({ [Op.or]: [{ name: like }, { description: like }] });
+      conditions.push({ [Op.or]: [{ name: contains(search) }, { description: contains(search) }] });
     }
 
     return toPage(
@@ -68,13 +68,23 @@ class ProjectService {
   }
 
   async createProject(data, userId) {
-    return await this.projectRepository.create({ ...data, ownerId: userId });
+    return await sequelize.transaction(async (transaction) => {
+      const project = await this.projectRepository.create({ ...data, ownerId: userId }, { transaction });
+      await record({ actorId: userId, action: 'project.created', targetId: project.id }, transaction);
+      return project;
+    });
   }
 
   async updateProject(id, { version, ...data }, userId) {
     const project = await this.getOwnedProject(id, userId);
     assertVersion(project, version);
-    return await project.update(data);
+
+    const fields = project.set(data).changed();
+    if (!fields) return project;
+    return await audited(
+      { actorId: userId, action: 'project.updated', targetId: id, details: { fields } },
+      (transaction) => project.save({ transaction }),
+    );
   }
 
   async deleteProject(id, userId) {

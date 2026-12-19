@@ -16,11 +16,22 @@ const integer = (name, fallback) => {
   return value;
 };
 
+const matching = (name, fallback, pattern, hint) => {
+  const value = process.env[name]?.trim() || fallback;
+  if (!pattern.test(value)) errors.push(`${name} ${hint}`);
+  return value;
+};
+
 const smtpUrl = process.env.SMTP_URL?.trim();
 
 const env = {
   port: integer('PORT', 3000),
-  logLevel: process.env.LOG_LEVEL || 'info',
+  logLevel: matching(
+    'LOG_LEVEL',
+    'info',
+    /^(trace|debug|info|warn|error|fatal|silent)$/,
+    'trace, debug, info, warn, error, fatal veya silent olmalı',
+  ),
   corsOrigins: (process.env.CORS_ORIGINS || DEFAULT_CORS_ORIGINS)
     .split(',')
     .map((origin) => origin.trim())
@@ -36,7 +47,7 @@ const env = {
   },
   jwt: {
     secret: required('JWT_SECRET'),
-    expiresIn: process.env.JWT_EXPIRES_IN || '15m',
+    expiresIn: matching('JWT_EXPIRES_IN', '15m', /^[1-9]\d*[smhd]$/, '15m, 1h gibi birimli bir süre olmalı'),
   },
   refreshTokenDays: integer('REFRESH_TOKEN_DAYS', 30),
   // Silinen kayıtlar bu kadar gün sonra kalıcı silinir; 0 ise hiç silinmez

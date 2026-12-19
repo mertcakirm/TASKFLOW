@@ -1,4 +1,4 @@
-const { Op } = require('sequelize');
+const { Op, Transaction } = require('sequelize');
 const { mail } = require('../config/env');
 const { sequelize, Invitation, User } = require('../context/context');
 const { createSecret, hashSecret } = require('../utils/secretToken');
@@ -19,7 +19,11 @@ class InvitationService {
     }
 
     const token = createSecret();
-    const invitation = await sequelize.transaction(async (transaction) => {
+    // READ COMMITTED: varsayılan düzeyde aynı adrese eşzamanlı davetler birbirini kilitler (deadlock)
+    const isolationLevel = Transaction.ISOLATION_LEVELS.READ_COMMITTED;
+    const invitation = await sequelize.transaction({ isolationLevel }, async (transaction) => {
+      // Aynı yöneticinin çift tıklaması sıraya girer, tek davet kalır
+      if (managerId) await User.findByPk(managerId, { lock: transaction.LOCK.UPDATE, transaction });
       await Invitation.destroy({ where: { email, acceptedAt: null }, transaction });
       const created = await Invitation.create(
         {
@@ -72,11 +76,17 @@ class InvitationService {
   }
 
   async revoke(id, managerId) {
-    const invitation = await Invitation.findOne({ where: { id, acceptedAt: null } });
+    // MySQL '23abc' değerini 23 sayar
+    const invitation = /^\d+$/.test(id) && (await Invitation.findOne({ where: { id, acceptedAt: null } }));
     if (!invitation) throw httpError(404, 'INVITATION_NOT_FOUND', 'Bekleyen davet bulunamadı.');
 
     await audited(
-      { actorId: managerId, action: 'invitation.revoked', targetId: id, details: { email: invitation.email } },
+      {
+        actorId: managerId,
+        action: 'invitation.revoked',
+        targetId: invitation.id,
+        details: { email: invitation.email },
+      },
       (transaction) => invitation.destroy({ transaction }),
     );
   }

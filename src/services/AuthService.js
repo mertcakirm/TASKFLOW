@@ -3,11 +3,14 @@ const { Op } = require('sequelize');
 const { mail } = require('../config/env');
 const { signToken, verifyToken, passwordStamp } = require('../utils/jwt');
 const { sequelize, Invitation } = require('../context/context');
-const { hashSecret } = require('../utils/secretToken');
+const { createSecret, hashSecret } = require('../utils/secretToken');
 const httpError = require('../utils/httpError');
 const mailer = require('../utils/mailer');
 const logger = require('../utils/logger');
 const { record } = require('./AuditService');
+
+// Kayıtsız adreste de şifre karşılaştırılır: yanıt süresi adresin kayıtlı olduğunu belli etmesin
+const UNKNOWN_USER_HASH = bcrypt.hashSync(createSecret(), 10);
 
 // Yanıt, adresin kayıtlı olup olmadığını belli etmesin diye gönderim beklenmez
 const sendInBackground = (message) => {
@@ -46,7 +49,8 @@ class AuthService {
 
   async login({ email, password, code }) {
     const user = await this.userRepository.findByEmail(email);
-    if (!user || !(await bcrypt.compare(password, user.password))) {
+    const passwordMatches = await bcrypt.compare(password, user?.password ?? UNKNOWN_USER_HASH);
+    if (!user || !passwordMatches) {
       throw httpError(401, 'INVALID_CREDENTIALS', 'Geçersiz email veya şifre.');
     }
     if (user.totpEnabledAt) {

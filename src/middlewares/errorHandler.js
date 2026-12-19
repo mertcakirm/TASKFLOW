@@ -25,6 +25,8 @@ const toClientError = (err) => {
   if (INVALID_DATA_CODES.includes(err.original?.code)) {
     return httpError(400, 'VALIDATION_ERROR', 'Geçersiz veya çok uzun alan değeri.');
   }
+  // Express, çözülemeyen adresi (ör. /tasks/%E0) bu hatayla bildirir
+  if (err instanceof URIError) return httpError(400, 'BAD_REQUEST', 'Geçersiz adres.');
   if ((err.statusCode >= 400 && err.statusCode < 500) || err.statusCode === 503) {
     return httpError(err.statusCode, err.code ?? 'BAD_REQUEST', err.message, err.details);
   }

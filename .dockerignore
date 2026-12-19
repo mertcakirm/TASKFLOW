@@ -3,7 +3,6 @@ node_modules
 .github
 .env*
 backups
-docs
 test
 *.md
 deploy

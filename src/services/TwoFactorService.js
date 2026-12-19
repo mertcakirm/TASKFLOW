@@ -14,6 +14,16 @@ const DISABLED = { totpSecret: null, totpEnabledAt: null, totpLastStep: null };
 
 const invalidCode = (status) => httpError(status, 'INVALID_TWO_FACTOR_CODE', 'Doğrulama kodu hatalı.');
 
+// JWT_SECRET değiştiyse çözülemez: kurtarma kodları çalışır, yarım kalan kurulum yeniden başlatılır
+const readSecret = (user) => {
+  try {
+    return decrypt(user.totpSecret);
+  } catch (error) {
+    logger.error(error, 'TOTP sırrı çözülemedi');
+    return null;
+  }
+};
+
 const assertPassword = async (user, password) => {
   if (!(await bcrypt.compare(password, user.password))) {
     throw httpError(400, 'WRONG_PASSWORD', 'Şifre yanlış.');
@@ -38,9 +48,10 @@ class TwoFactorService {
   async enable(userId, code) {
     const user = await User.findByPk(userId);
     if (user.totpEnabledAt) throw httpError(409, 'TWO_FACTOR_ALREADY_ENABLED', 'İki adımlı giriş zaten açık.');
-    if (!user.totpSecret) throw httpError(400, 'TWO_FACTOR_NOT_SET_UP', 'Önce kurulumu başlatın.');
+    const secret = user.totpSecret && readSecret(user);
+    if (!secret) throw httpError(400, 'TWO_FACTOR_NOT_SET_UP', 'Önce kurulumu başlatın.');
 
-    const step = findStep(decrypt(user.totpSecret), code);
+    const step = findStep(secret, code);
     if (step === undefined) throw invalidCode(400);
 
     const recoveryCodes = Array.from({ length: RECOVERY_CODE_COUNT }, () => crypto.randomBytes(8).toString('hex'));
@@ -62,16 +73,9 @@ class TwoFactorService {
       return (await RecoveryCode.destroy({ where: { userId: user.id, codeHash }, limit: 1 })) > 0;
     }
 
-    let secret;
-    try {
-      secret = decrypt(user.totpSecret);
-    } catch (error) {
-      // JWT_SECRET değişmiş: kurtarma kodu hâlâ çalışır
-      logger.error(error, 'TOTP sırrı çözülemedi');
-      return false;
-    }
-    const step = findStep(secret, code);
-    if (step === undefined) return false;
+    const secret = readSecret(user);
+    const step = secret && findStep(secret, code);
+    if (!step) return false;
 
     const [claimed] = await User.update(
       { totpLastStep: step },
