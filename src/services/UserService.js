@@ -4,7 +4,7 @@ const { toFindOptions, toPage } = require('../utils/pagination');
 const httpError = require('../utils/httpError');
 const { audited } = require('./AuditService');
 
-const PUBLIC_FIELDS = ['id', 'name', 'email', 'role', 'createdAt'];
+const PUBLIC_FIELDS = ['id', 'name', 'email', 'role', 'totpEnabledAt', 'createdAt'];
 
 class UserService {
   constructor(userRepository) {

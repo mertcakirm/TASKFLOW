@@ -1,6 +1,7 @@
 const { Op } = require('sequelize');
 const { sequelize, Project, ProjectMember, TaskComment, TaskHistory, User } = require('../context/context');
 const { toFindOptions, toPage } = require('../utils/pagination');
+const assertVersion = require('../utils/assertVersion');
 const httpError = require('../utils/httpError');
 
 const DETAILS = [
@@ -80,7 +81,7 @@ class TaskService {
   }
 
   // Proje sahibi tüm alanları, göreve atanmış kişi sadece durumu değiştirebilir
-  async updateTask(id, data, userId) {
+  async updateTask(id, { version, ...data }, userId) {
     const task = await this.getTask(id, userId);
 
     if (task.Project.ownerId !== userId) {
@@ -92,6 +93,8 @@ class TaskService {
     if (data.projectId && data.projectId !== task.projectId) {
       await this.assertProjectOwner(data.projectId, userId);
     }
+
+    assertVersion(task, version);
 
     const changes = Object.fromEntries(
       Object.entries(data)

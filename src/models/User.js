@@ -26,6 +26,9 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.STRING,
         allowNull: false,
       },
+      totpSecret: { type: DataTypes.STRING },
+      totpEnabledAt: { type: DataTypes.DATE },
+      totpLastStep: { type: DataTypes.INTEGER },
       role: {
         type: DataTypes.ENUM(...Object.values(ROLES)),
         defaultValue: ROLES.USER,

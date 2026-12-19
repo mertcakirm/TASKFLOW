@@ -2,6 +2,7 @@ const { Op } = require('sequelize');
 const { ProjectMember, Task, User } = require('../context/context');
 const { ROLES } = require('../constants/enums');
 const { toFindOptions, toPage } = require('../utils/pagination');
+const assertVersion = require('../utils/assertVersion');
 const httpError = require('../utils/httpError');
 const { audited } = require('./AuditService');
 
@@ -70,8 +71,9 @@ class ProjectService {
     return await this.projectRepository.create({ ...data, ownerId: userId });
   }
 
-  async updateProject(id, data, userId) {
+  async updateProject(id, { version, ...data }, userId) {
     const project = await this.getOwnedProject(id, userId);
+    assertVersion(project, version);
     return await project.update(data);
   }
 

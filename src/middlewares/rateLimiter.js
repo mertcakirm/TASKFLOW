@@ -17,6 +17,12 @@ const createLimiter = (options = {}) =>
 
 module.exports = {
   registerLimiter: createLimiter(),
+  // Farklı IP'lerden tek hesaba yapılan denemeleri durdurur
+  accountLimiter: createLimiter({
+    limit: 20,
+    skipSuccessfulRequests: true,
+    keyGenerator: (req) => String(req.body?.email).toLowerCase().slice(0, 255),
+  }),
   mailLimiter: createLimiter({ limit: 5 }),
   // Sadece başarısız denemeler sayılır
   passwordLimiter: createLimiter({ skipSuccessfulRequests: true }),

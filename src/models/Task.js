@@ -43,6 +43,7 @@ module.exports = (sequelize, DataTypes) => {
     },
     {
       timestamps: true,
+      version: true, // eşzamanlı güncellemede ikinci yazan OptimisticLockError alır
       paranoid: true, // silinen kayıt deletedAt ile işaretlenir, geri alınabilir
     },
   );

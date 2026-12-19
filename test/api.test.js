@@ -1,12 +1,16 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const mysql = require('mysql2/promise');
-const { db } = require('../src/config/env');
+const env = require('../src/config/env');
 const app = require('../src/app');
-const { sequelize, User, Task } = require('../src/context/context');
+const { sequelize, Project, User, Task } = require('../src/context/context');
 const mailer = require('../src/utils/mailer');
 const migrator = require('../src/context/migrator');
 const InvitationService = require('../src/services/InvitationService');
+const { purge } = require('../src/services/PurgeService');
+const { codeAt, currentStep } = require('../src/utils/totp');
+
+const { db } = env;
 
 const PASSWORD = 'password1';
 const tokens = {};
@@ -16,17 +20,24 @@ let project;
 let otherProject;
 let task;
 
-const api = async (method, path, { token, body } = {}) => {
+const api = async (method, path, { token, body, ip } = {}) => {
   const response = await fetch(`http://127.0.0.1:${server.address().port}/api/v1${path}`, {
     method,
     headers: {
       ...(body && { 'Content-Type': 'application/json' }),
       ...(token && { Authorization: `Bearer ${token}` }),
+      ...(ip && { 'X-Forwarded-For': ip }),
     },
     body: body && JSON.stringify(body),
   });
   const text = await response.text();
   return { status: response.status, body: text && JSON.parse(text) };
+};
+
+// Güncel sürümle günceller
+const patchTask = async (token, body) => {
+  const { version } = await Task.findByPk(task.id);
+  return api('PATCH', `/tasks/${task.id}`, { token, body: { version, ...body } });
 };
 
 const register = (token, name, password = PASSWORD) =>
@@ -136,7 +147,7 @@ test('herkes sadece ilgili olduğu proje ve görevleri görür', async () => {
 });
 
 test('görev güncelleme yetkileri', async () => {
-  const update = (token, body) => api('PATCH', `/tasks/${task.id}`, { token, body });
+  const update = patchTask;
 
   assert.equal((await update(tokens.worker, { title: 'x' })).status, 403);
   assert.equal((await update(tokens.worker, { status: 'completed' })).body.data.status, 'completed');
@@ -169,7 +180,7 @@ test('proje üyesi görevleri görür ve yorum yapar ama güncelleyemez', async 
 
   assert.equal((await api('GET', '/tasks', asStranger)).body.pagination.totalItems, 1);
   assert.equal((await api('GET', '/projects', asStranger)).body.pagination.totalItems, 1);
-  assert.equal((await api('PATCH', `/tasks/${task.id}`, { ...asStranger, body: { status: 'pending' } })).status, 403);
+  assert.equal((await patchTask(tokens.stranger, { status: 'pending' })).status, 403);
 
   const comment = await api('POST', `/tasks/${task.id}/comments`, { ...asStranger, body: { body: 'Merhaba' } });
   assert.equal(comment.status, 201);
@@ -184,7 +195,7 @@ test('proje üyesi görevleri görür ve yorum yapar ama güncelleyemez', async 
 });
 
 test('görev geçmişi sadece gerçek değişiklikleri kaydeder', async () => {
-  const update = (body) => api('PATCH', `/tasks/${task.id}`, { token: tokens.manager, body });
+  const update = (body) => patchTask(tokens.manager, body);
   assert.equal((await update({ dueDate: '2027-02-30' })).status, 400);
   assert.equal((await update({ dueDate: '2027-01-15' })).body.data.dueDate, '2027-01-15');
   await update({ dueDate: '2027-01-15' });
@@ -275,6 +286,90 @@ test('davet ve şifre sıfırlama e-postaları', async (t) => {
   assert.equal((await login('password3')).status, 200);
 });
 
+test('eski sürümle veya eşzamanlı yapılan güncelleme reddedilir', async () => {
+  for (const [path, token, field] of [
+    [`/tasks/${task.id}`, tokens.manager, 'title'],
+    [`/projects/${project.id}`, tokens.manager, 'name'],
+  ]) {
+    const { version, [field]: original } = (await api('GET', path, { token })).body.data;
+    const save = (value) => api('PATCH', path, { token, body: { version, [field]: value } });
+
+    assert.equal((await api('PATCH', path, { token, body: { [field]: 'x' } })).status, 400);
+    const raced = await Promise.all([save('A'), save('B')]);
+    assert.deepEqual(raced.map((result) => result.status).sort(), [200, 409]);
+
+    const stale = await save('C');
+    assert.equal(stale.body.code, 'VERSION_CONFLICT');
+    const current = stale.body.details[0].current;
+    assert.equal(current, version + 1);
+    const restored = await api('PATCH', path, { token, body: { version: current, [field]: original } });
+    assert.equal(restored.status, 200);
+  }
+});
+
+test('TOTP, RFC 6238 örnekleriyle aynı kodu üretir', () => {
+  const secret = Buffer.from('12345678901234567890');
+  assert.equal(codeAt(secret, Math.floor(59 / 30)), '287082');
+  assert.equal(codeAt(secret, Math.floor(1111111109 / 30)), '081804');
+  assert.equal(codeAt(secret, Math.floor(20000000000 / 30)), '353130');
+});
+
+test('iki adımlı giriş', async () => {
+  const email = 'manager@example.com';
+  const login = (code) => api('POST', '/auth/login', { body: { email, password: PASSWORD, code }, ip: '10.1.0.1' });
+  const twoFactor = (action, body) =>
+    api('POST', `/auth/2fa/${action}`, { token: tokens.manager, body, ip: '10.1.0.2' });
+
+  env.requireManager2fa = true;
+  assert.equal((await api('GET', '/users', { token: tokens.manager })).body.code, 'TWO_FACTOR_SETUP_REQUIRED');
+
+  assert.equal((await twoFactor('setup', { password: 'yanlis' })).status, 400);
+  const { secret: base32, otpauthUrl } = (await twoFactor('setup', { password: PASSWORD })).body.data;
+  assert.match(otpauthUrl, /^otpauth:\/\/totp\/TaskFlow%3Amanager%40example.com\?secret=/);
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const bits = [...base32].map((char) => alphabet.indexOf(char).toString(2).padStart(5, '0')).join('');
+  const secret = Buffer.from(bits.match(/.{8}/g).map((byte) => parseInt(byte, 2)));
+  const step = currentStep();
+
+  assert.equal((await twoFactor('enable', { code: codeAt(secret, step + 5) })).status, 400);
+  assert.equal((await login()).body.data.twoFactorRequired, undefined);
+  const enabled = await twoFactor('enable', { code: codeAt(secret, step) });
+  assert.equal(enabled.status, 200);
+  const [recoveryCode] = enabled.body.data.recoveryCodes;
+  assert.equal((await api('GET', '/users', { token: tokens.manager })).status, 200);
+  env.requireManager2fa = false;
+
+  const passwordOnly = await login();
+  assert.deepEqual(passwordOnly.body.data, { twoFactorRequired: true });
+  assert.equal((await login(codeAt(secret, step))).status, 401, 'kullanılmış kod');
+  const next = codeAt(secret, step + 1);
+  const raced = await Promise.all([login(next), login(next)]);
+  assert.deepEqual(raced.map((result) => result.status).sort(), [200, 401]);
+
+  const second = enabled.body.data.recoveryCodes[1];
+  assert.equal((await login(recoveryCode)).status, 200);
+  assert.equal((await login(recoveryCode)).status, 401);
+
+  const stored = await User.findByPk(ids.manager);
+  assert.ok(!stored.totpSecret.includes(base32));
+  const reset = (id, token) => api('DELETE', `/users/${id}/2fa`, { token });
+  assert.equal((await reset(ids.manager, tokens.manager)).status, 403);
+  assert.equal((await reset(ids.manager, tokens.worker)).status, 403);
+  assert.equal((await twoFactor('disable', { password: PASSWORD, code: 'yanlis-kod' })).status, 400);
+  assert.equal((await twoFactor('disable', { password: PASSWORD, code: second })).status, 204);
+  assert.ok((await login()).body.data.accessToken);
+});
+
+test('farklı IP adreslerinden tek hesaba deneme sınırlanır', async () => {
+  const attempt = (email, i) => api('POST', '/auth/login', { body: { email, password: 'yanlis' }, ip: `10.2.0.${i}` });
+  const statuses = [];
+  for (let i = 1; i <= 21; i++)
+    statuses.push((await attempt(i % 2 ? 'hedef@example.com' : 'HEDEF@example.com', i)).status);
+  assert.deepEqual([...new Set(statuses.slice(0, 20))], [401]);
+  assert.equal(statuses[20], 429);
+  assert.equal((await attempt('baska@example.com', 22)).status, 401);
+});
+
 test('şifre değişince eski token düşer, dönen token çalışır', async () => {
   const { status, body } = await api('PUT', '/auth/password', {
     token: tokens.stranger,
@@ -328,6 +423,24 @@ test('silinen çalışanın oturumu düşer, görevi kalır', async () => {
   assert.equal((await api('DELETE', path, { token: tokens.manager })).status, 204);
   assert.equal((await api('GET', '/tasks', { token: tokens.worker })).status, 401);
   assert.equal((await Task.findByPk(task.id)).assigneeId, null);
+});
+
+test('süresi dolan silinmiş kayıtlar kalıcı silinir, diğerleri kalır', async () => {
+  const create = async (name) => Project.create({ name, ownerId: ids.manager });
+  const [expired, recent, active] = [await create('eski'), await create('yeni'), await create('aktif')];
+  await Task.create({ title: 'bağlı', projectId: expired.id });
+  await expired.destroy();
+  await recent.destroy();
+  const old = new Date(Date.now() - 91 * 24 * 60 * 60 * 1000);
+  await sequelize.query('UPDATE `Projects` SET `deletedAt` = ? WHERE `id` = ?', { replacements: [old, expired.id] });
+
+  await purge();
+  const exists = async (record) => Boolean(await Project.findByPk(record.id, { paranoid: false }));
+  assert.deepEqual([await exists(expired), await exists(recent), await exists(active)], [false, true, true]);
+  assert.equal(await Task.count({ where: { projectId: expired.id }, paranoid: false }), 0);
+
+  const logs = await api('GET', '/audit-logs?action=purge.completed', { token: tokens.manager });
+  assert.deepEqual(logs.body.data[0].details, { tasks: 0, projects: 1 });
 });
 
 test('hatalı istekler sabit kod ve alan ayrıntısı döner', async () => {

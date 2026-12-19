@@ -9,6 +9,8 @@
 - **Oturum:** 15 dakikalık erişim token'ı, tek kullanımlık yenileme token'ı, çıkış.
 - **Davetle kayıt:** Yalnızca yöneticinin davet ettiği kişiler kaydolabilir.
 - **Yönetim kaydı:** Rol, kullanıcı, davet, üyelik ve proje işlemlerini kimin yaptığı saklanır.
+- **İki adımlı giriş:** Kimlik doğrulama uygulaması (TOTP) ve kurtarma kodları; yöneticilere zorunlu kılınabilir.
+- **Çakışma kontrolü:** İki kişi aynı kaydı düzenlerse ikincisi uyarılır, diğerinin değişikliği ezilmez.
 - **E-posta:** SMTP tanımlanırsa davet ve şifre sıfırlama e-postaları.
 - **Güvenlik:** Girdi doğrulama (`zod`), deneme sınırı, güvenlik başlıkları (`helmet`), `bcrypt`.
 - **İşletim:** Migration (`umzug`), yapısal log (`pino`), `/health`, Docker, yedekleme.
@@ -75,6 +77,10 @@ Tüm uçlar `/api/v1` altındadır. Sunucu çalışırken doküman: `http://loca
 
 İstemci, erişim token'ı 401 dönünce `POST /auth/refresh` ile yeni bir çift alır ve **her iki token'ı da** saklar. Aynı yenileme token'ı ikinci kez kullanılırsa o oturum kapatılır; bu yüzden eşzamanlı yenileme isteği göndermeyin.
 
+**Güncelleme:** Proje ve görev `PATCH` isteklerinde, `GET` ile gelen `version` değerini de gönderin. Kayıt bu arada değiştiyse `409 VERSION_CONFLICT` döner; kaydı yenileyip tekrar deneyin.
+
+**İki adımlı giriş:** `POST /auth/2fa/setup` ile gelen `otpauthUrl` değerini QR kod olarak gösterin, uygulamadaki kodu `POST /auth/2fa/enable` ile gönderin. Kurtarma kodları yalnızca bu yanıtta görünür. Sonraki girişlerde yanıt `twoFactorRequired` olursa aynı isteği `code` ekleyerek tekrarlayın.
+
 ## 📜 Komutlar
 
 | Komut | Açıklama |
@@ -84,6 +90,7 @@ Tüm uçlar `/api/v1` altındadır. Sunucu çalışırken doküman: `http://loca
 | `npm test` | `taskflow_test` veritabanını silip yeniden kurar ve testleri çalıştırır |
 | `npm run lint` / `npm run format` | Kodu denetler / biçimlendirir |
 | `npm run make-manager -- <email>` | Kullanıcıyı yönetici yapar; kayıtlı değilse yönetici daveti oluşturur |
+| `npm run reset-2fa -- <email>` | Telefonunu ve kodlarını kaybeden kullanıcının iki adımlı girişini kapatır |
 | `npm run backup` | `backups/` klasörüne yedek alır (`mysqldump` gerekir) |
 | `npm run backup:check -- <yedek.sql>` | Yedeği geçici bir veritabanına yükleyip dener |
 
@@ -99,6 +106,10 @@ DOMAIN=api.ornek.com
 CORS_ORIGINS=https://app.ornek.com
 COMPOSE_FILE=compose.yaml:compose.prod.yaml
 ```
+
+   Önerilenler: `REQUIRE_MANAGER_2FA=true` ve hata bildirimleri için `SENTRY_DSN`.
+
+   `JWT_SECRET` değerini sonradan değiştirirseniz oturumlar kapanır ve iki adımlı giriş yalnızca kurtarma kodlarıyla çalışır.
 
 3. İlk kurulum ve elle güncelleme. Betik önce yedek alır, sonra günceller ve API sağlıklı olana kadar bekler:
 
@@ -116,6 +127,10 @@ sh deploy/deploy.sh
 | Variable | `DEPLOY_PATH` | Deponun sunucudaki yolu |
 | Secret | `DEPLOY_SSH_KEY` | Yalnızca bu iş için üretilmiş özel anahtar |
 | Secret | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan <sunucu>` çıktısı |
+
+### Silinen kayıtlar
+
+Silinen proje ve görevler `DELETED_RETENTION_DAYS` (varsayılan 90) gün boyunca geri alınabilir, sonra sunucu onları **kalıcı olarak** siler. `0` bu temizliği kapatır.
 
 ### Yedekler
 

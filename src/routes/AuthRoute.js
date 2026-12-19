@@ -1,6 +1,6 @@
 const authController = require('../controllers/AuthController');
 const schemas = require('../schemas/auth');
-const { registerLimiter, passwordLimiter, mailLimiter } = require('../middlewares/rateLimiter');
+const { registerLimiter, passwordLimiter, accountLimiter, mailLimiter } = require('../middlewares/rateLimiter');
 const { createRouter } = require('./createRouter');
 
 const routes = createRouter('/api/v1/auth', 'Auth');
@@ -14,9 +14,9 @@ routes.add('post', '/register', {
   handler: authController.register,
 });
 routes.add('post', '/login', {
-  summary: 'Giriş yap',
+  summary: 'Giriş yap (twoFactorRequired dönerse code ile tekrar gönder)',
   auth: false,
-  limiter: passwordLimiter,
+  limiter: [passwordLimiter, accountLimiter],
   body: schemas.login,
   handler: authController.login,
 });
@@ -54,6 +54,26 @@ routes.add('post', '/reset-password', {
   body: schemas.resetPassword,
   status: 204,
   handler: authController.resetPassword,
+});
+
+routes.add('post', '/2fa/setup', {
+  summary: 'İki adımlı giriş kurulumunu başlat',
+  limiter: passwordLimiter,
+  body: schemas.password,
+  handler: authController.setupTwoFactor,
+});
+routes.add('post', '/2fa/enable', {
+  summary: 'Uygulamadaki kodla iki adımlı girişi aç',
+  limiter: passwordLimiter,
+  body: schemas.code,
+  handler: authController.enableTwoFactor,
+});
+routes.add('post', '/2fa/disable', {
+  summary: 'İki adımlı girişi kapat',
+  limiter: passwordLimiter,
+  body: schemas.disableTwoFactor,
+  status: 204,
+  handler: authController.disableTwoFactor,
 });
 
 module.exports = routes;

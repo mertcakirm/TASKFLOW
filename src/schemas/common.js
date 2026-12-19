@@ -19,4 +19,7 @@ const search = z.string().trim().min(1).max(255).optional();
 // Sadece silinmiş (geri alınabilir) kayıtlar
 const deleted = z.literal('true').optional();
 
-module.exports = { z, listQuery, id, title, longText, search, deleted };
+// Düzenlenen kaydın GET ile gelen sürümü
+const version = z.number().int().min(0);
+
+module.exports = { z, listQuery, id, title, longText, search, deleted, version };

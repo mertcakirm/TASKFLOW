@@ -15,7 +15,8 @@ const sendInBackground = (message) => {
 };
 
 class AuthService {
-  constructor(userRepository, sessionService) {
+  constructor(userRepository, sessionService, twoFactorService) {
+    this.twoFactorService = twoFactorService;
     this.userRepository = userRepository;
     this.sessionService = sessionService;
   }
@@ -43,10 +44,16 @@ class AuthService {
     return await this.sessionService.create(user);
   }
 
-  async login({ email, password }) {
+  async login({ email, password, code }) {
     const user = await this.userRepository.findByEmail(email);
     if (!user || !(await bcrypt.compare(password, user.password))) {
       throw httpError(401, 'INVALID_CREDENTIALS', 'Geçersiz email veya şifre.');
+    }
+    if (user.totpEnabledAt) {
+      if (!code) return { twoFactorRequired: true };
+      if (!(await this.twoFactorService.verify(user, code))) {
+        throw httpError(401, 'INVALID_TWO_FACTOR_CODE', 'Doğrulama kodu hatalı.');
+      }
     }
 
     return await this.sessionService.create(user);

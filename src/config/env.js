@@ -39,6 +39,10 @@ const env = {
     expiresIn: process.env.JWT_EXPIRES_IN || '15m',
   },
   refreshTokenDays: integer('REFRESH_TOKEN_DAYS', 30),
+  // Silinen kayıtlar bu kadar gün sonra kalıcı silinir; 0 ise hiç silinmez
+  deletedRetentionDays: integer('DELETED_RETENTION_DAYS', 90),
+  requireManager2fa: process.env.REQUIRE_MANAGER_2FA === 'true',
+  sentryDsn: process.env.SENTRY_DSN?.trim(),
   mail: {
     smtpUrl,
     from: smtpUrl && required('MAIL_FROM'),

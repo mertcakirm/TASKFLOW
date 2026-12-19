@@ -1,4 +1,4 @@
-const { z, listQuery, id, title, longText, search, deleted } = require('./common');
+const { z, listQuery, id, title, longText, search, deleted, version } = require('./common');
 const { TASK_STATUSES, TASK_PRIORITIES } = require('../constants/enums');
 
 const status = z.enum(TASK_STATUSES);
@@ -23,7 +23,7 @@ module.exports = {
     deleted,
   }),
   create,
-  update: create.partial(),
+  update: create.partial().extend({ version }),
   subList: listQuery(['createdAt']),
   comment: z.object({ body: longText.trim().min(1) }),
 };

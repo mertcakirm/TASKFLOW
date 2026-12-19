@@ -15,5 +15,11 @@ routes.add('patch', '/:id', {
   handler: userController.update,
 });
 routes.add('delete', '/:id', { summary: 'Kullanıcıyı sil', roles, status: 204, handler: userController.remove });
+routes.add('delete', '/:id/2fa', {
+  summary: 'Kullanıcının iki adımlı girişini sıfırla',
+  roles,
+  status: 204,
+  handler: userController.resetTwoFactor,
+});
 
 module.exports = routes;
